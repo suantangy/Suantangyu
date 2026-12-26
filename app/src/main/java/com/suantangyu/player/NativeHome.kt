@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -196,6 +197,26 @@ object NativeHomeStore {
     // 3.86.1：站源菜单开着时原生主页让位（菜单挂在网页 header 下、垂进主页区，
     // 不让位会被原生层盖住点不了）
     var platMenuOpen by mutableStateOf(false)
+    // 板块编辑（cheng 2026-12-27 试版）：顺序+开关，存 aq_home_sections
+    var secOrder by mutableStateOf(listOf("duo","rec","channel","new","hot","rank","aiMusic","mood","playlists","singers","aiRec"))
+    var secOff by mutableStateOf<Set<String>>(emptySet())
+    var secEditShown by mutableStateOf(false)
+    var secLoaded = false
+    fun secLoad() {
+        if (secLoaded) return; secLoaded = true
+        try {
+            val raw = NativeStorage.get("aq_home_sections") ?: return
+            val parts = raw.split("|")
+            val def = listOf("duo","rec","channel","new","hot","rank","aiMusic","mood","playlists","singers","aiRec")
+            val ord = parts[0].split(",").filter { it in def }.toMutableList()
+            for (d in def) if (d !in ord) ord.add(d)
+            secOrder = ord
+            if (parts.size > 1) secOff = parts[1].split(",").filter { it in def }.toSet()
+        } catch (_: Exception) { }
+    }
+    fun secSave() {
+        try { NativeStorage.set("aq_home_sections", secOrder.joinToString(",") + "|" + secOff.joinToString(",")) } catch (_: Exception) { }
+    }
 
     fun visibleNow(): Boolean =
         enabled && NativeDockStore.page == "home" && !NativeDockStore.detail &&
@@ -490,6 +511,7 @@ private fun HomeCover(url: String, modifier: Modifier, radius: androidx.compose.
 fun NativeHomeRoot(onAction: (String, String) -> Unit) {
     val st = NativeHomeStore
     if (!st.enabled) return
+    st.secLoad()
     val vis = st.visibleNow()
     val pal = remember(st.dark) { HomePal(st.dark) }
     // 3.108.52-533 A/B：加宽预取窗口（落雪 windowSize 的 Compose 对应物）——
@@ -602,6 +624,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp,
                     bottom = (157 + if (st.safeBWeb > 0) st.safeBWeb else st.safeBottomDp).dp) // 3.86.12：基数 130->148——cheng 双图实测 App 末行瓷砖→屏底比网页少约 18dp：壳窗口 systemBars bottom 只报约 4dp（手势栏细），浏览器 env(safe-area) 约 22，差额在此补齐
             ) {
+                for (secKey in st.secOrder) { if (secKey in st.secOff) continue; when (secKey) { "duo" -> {
                 // —— 双卡 ——
                 item(key = "duo") {
                     val accents = DUO_ACCENTS[st.duoPlat.ifEmpty { st.plat }]
@@ -630,6 +653,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                     }
                     Spacer(Modifier.height(24.dp))
                 }
+                } "rec" -> {
                 // —— 为你推荐 ——
                 item(key = "recHead") {
                     SecHead("为你推荐", "换一批", pal) { onAction("recRefresh", "") }
@@ -674,6 +698,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                     // (原生歌手行盒底比网页 17.43 行盒离字形底更近),间距 28→29.34 补回
                     Spacer(Modifier.height(17.dp))
                 }
+                } "channel" -> {
                 // —— 频道/歌单 ——
                 item(key = "chHead") {
                     Row(
@@ -786,6 +811,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                     // 网页边距折叠:max(频道区 mb 28, 新歌区 mt 30) = 30
                     Spacer(Modifier.height(22.dp))
                 }
+                } "new" -> {
                 // —— 新歌首发 ——
                 item(key = "nsHead") {
                     androidx.compose.material3.Text(
@@ -893,6 +919,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                     }
                     Spacer(Modifier.height(22.dp))
                 }
+                } "hot" -> {
                 // —— 热门歌曲 ——
                 item(key = "hotHead") {
                     SecHead("热门歌曲", if (st.hotRefresh) "换一批" else null, pal) { onAction("hotRefresh", "") }
@@ -915,6 +942,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                     }
                     Spacer(Modifier.height(11.dp))
                 }
+                } "rank" -> {
                 // —— 精品榜单 ——
                 item(key = "rankHead") {
                     SecHead("精品榜单", "换一批", pal) { onAction("rankRefresh", "") }
@@ -978,6 +1006,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                     }
                     Spacer(Modifier.height(20.dp))
                 }
+                } "aiMusic" -> {
                 // —— AI音乐（cheng 2026-12-23 定：新歌精选样式，每页4首共6页，右边红心） ——
                 if (st.aiMusic.isNotEmpty()) {
                     item(key = "aiHead") {
@@ -1087,6 +1116,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                         Spacer(Modifier.height(28.dp))
                     }
                 }
+                } "mood" -> {
                 // —— 心情选歌（cheng 2026-12-24 定：照参考 app，AI音乐下面） ——
                 item(key = "moodHead") {
                     SecHead("心情选歌", null, pal) {}
@@ -1157,6 +1187,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                     }
                     Spacer(Modifier.height(28.dp))
                 }
+} "playlists" -> {
                 item(key = "hotPlHead") {
                     SecHead("热门歌单", "换一批", pal) { onAction("chRefresh", "") }
                 }
@@ -1196,6 +1227,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                     }
                     Spacer(Modifier.height(28.dp))
                 }
+} "singers" -> {
                 if (st.singers.isNotEmpty()) {
                     item(key = "singerHead") {
                         SecHead("热门歌手", null, pal) {}
@@ -1228,6 +1260,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                         Spacer(Modifier.height(28.dp))
                     }
                 }
+} "aiRec" -> {
                 if (st.aiRec.isNotEmpty()) {
                     item(key = "aiRecHead") {
                         SecHead("智能推荐", null, pal) {}
@@ -1322,6 +1355,88 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                         Spacer(Modifier.height(28.dp))
                     }
                 }
+                }
+                }
+                }
+            }
+        }
+        if (st.secEditShown) SecEditSheet(st, pal)
+    }
+}
+
+@Composable
+private fun SecEditSheet(st: NativeHomeStore, pal: HomePal) {
+    val names = mapOf("duo" to "双卡","rec" to "为你推荐","channel" to "频道","new" to "新歌首发","hot" to "热门歌曲","rank" to "精品榜单","aiMusic" to "AI音乐","mood" to "心情选歌","playlists" to "热门歌单","singers" to "热门歌手","aiRec" to "智能推荐")
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { st.secEditShown = false }) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                .background(pal.surface)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp)
+        ) {
+            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 40.dp, height = 5.dp).clip(RoundedCornerShape(999.dp)).background(pal.separator))
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Text("板块编辑", color = pal.label, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.clip(RoundedCornerShape(999.dp)).background(NativeDockStore.accent).clickable { st.secEditShown = false }.padding(horizontal = 16.dp, vertical = 5.dp)) {
+                    androidx.compose.material3.Text("完成", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight(600))
+                }
+            }
+            androidx.compose.material3.Text("按住右边拖动调顺序，开关控制显示", color = pal.label3, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            st.secOrder.forEachIndexed { idx, key ->
+                val on = key !in st.secOff
+                var dragAcc by remember(key) { mutableStateOf(0f) }
+                Row(
+                    Modifier.fillMaxWidth().height(48.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    androidx.compose.material3.Text(names[key] ?: key, color = if (on) pal.label else pal.label3, fontSize = 15.sp, fontWeight = FontWeight(600))
+                    Spacer(Modifier.weight(1f))
+                    // 开关
+                    Box(
+                        Modifier.size(width = 46.dp, height = 27.dp).clip(RoundedCornerShape(999.dp))
+                            .background(if (on) NativeDockStore.accent else pal.separator)
+                            .clickable {
+                                st.secOff = if (on) st.secOff + key else st.secOff - key
+                                st.secSave()
+                            }
+                    ) {
+                        Box(Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 2.dp).size(23.dp).clip(CircleShape).background(Color.White))
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    // 拖动手柄
+                    Box(
+                        Modifier.size(36.dp)
+                            .pointerInput(key) {
+                                detectVerticalDragGestures(
+                                    onDragEnd = { dragAcc = 0f },
+                                    onDragCancel = { dragAcc = 0f }
+                                ) { change, dy ->
+                                    change.consume()
+                                    dragAcc += dy
+                                    val step = 48.dp.toPx()
+                                    val cur = st.secOrder.indexOf(key)
+                                    if (dragAcc > step && cur < st.secOrder.lastIndex) {
+                                        val l = st.secOrder.toMutableList()
+                                        val t = l[cur]; l[cur] = l[cur + 1]; l[cur + 1] = t
+                                        st.secOrder = l; st.secSave(); dragAcc = 0f
+                                    } else if (dragAcc < -step && cur > 0) {
+                                        val l = st.secOrder.toMutableList()
+                                        val t = l[cur]; l[cur] = l[cur - 1]; l[cur - 1] = t
+                                        st.secOrder = l; st.secSave(); dragAcc = 0f
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
+                            repeat(3) { Box(Modifier.size(width = 16.dp, height = 2.dp).clip(RoundedCornerShape(999.dp)).background(pal.label3)) }
+                        }
+                    }
+                }
+                if (idx < st.secOrder.lastIndex) Box(Modifier.fillMaxWidth().height(0.5.dp).background(pal.separator))
             }
         }
     }
@@ -1793,6 +1908,27 @@ fun HomeHeaderNative() {
                     y = with(density) { st.titleRectT.toDp() } - 2.7.dp
                 )
             )
+        }
+        if (NativeDockStore.page == "home" && st.platRectW > 0) {
+            Box(
+                Modifier.offset(
+                    x = with(density) { st.platRectL.toDp() } - 42.dp,
+                    y = with(density) { st.platRectT.toDp() } - 0.5.dp
+                ).size(30.dp).clip(CircleShape)
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { st.secEditShown = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(Modifier.size(19.dp)) {
+                    val sc = size.minDimension / 24f
+                    val path = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(4f * sc, 20f * sc); lineTo(4.6f * sc, 15.8f * sc)
+                        lineTo(16.2f * sc, 4.2f * sc); lineTo(19.8f * sc, 7.8f * sc)
+                        lineTo(8.2f * sc, 19.4f * sc); close()
+                    }
+                    drawPath(path, color = pal.label3, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.8f * sc, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                    drawLine(pal.label3, androidx.compose.ui.geometry.Offset(14.6f * sc, 5.8f * sc), androidx.compose.ui.geometry.Offset(18.2f * sc, 9.4f * sc), strokeWidth = 1.8f * sc)
+                }
+            }
         }
         if (st.platRectW > 0) {
             HomePlatCapsule(st, pal, density)

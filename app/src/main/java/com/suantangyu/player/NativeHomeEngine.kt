@@ -797,7 +797,7 @@ object NativeHomeEngine {
                     val txt = conn.inputStream.bufferedReader().readText()
                     val arr = JSONObject(txt).optJSONObject("singerList")?.optJSONObject("data")?.optJSONArray("singerlist")
                     val list = ArrayList<JSONObject>()
-                    if (arr != null) for (i in 0 until minOf(30, arr.length())) {
+                    if (arr != null) for (i in 0 until minOf(50, arr.length())) {
                         val c = arr.optJSONObject(i) ?: continue
                         list.add(JSONObject().put("name", c.optString("singer_name")).put("cover", c.optString("singer_pic").replace("http://", "https://").replace("R150x150", "R800x800")))
                     }

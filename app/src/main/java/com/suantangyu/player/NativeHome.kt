@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -55,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -1360,13 +1362,20 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                 }
             }
         }
-        if (st.secEditShown) SecEditSheet(st, pal)
     }
 }
 
 @Composable
-private fun SecEditSheet(st: NativeHomeStore, pal: HomePal) {
+fun SecEditSheet() {
+    val st = NativeHomeStore
+    if (!st.secEditShown) return
+    val pal = remember(st.dark) { HomePal(st.dark) }
     val names = mapOf("duo" to "双卡","rec" to "为你推荐","channel" to "频道","new" to "新歌首发","hot" to "热门歌曲","rank" to "精品榜单","aiMusic" to "AI音乐","mood" to "心情选歌","playlists" to "热门歌单","singers" to "热门歌手","aiRec" to "智能推荐")
+    val density = LocalDensity.current
+    val stridePx = with(density) { 48.5.dp.toPx() }
+    var dragKey by remember { mutableStateOf<String?>(null) }
+    var dragFrom by remember { mutableStateOf(0) }
+    var dragDy by remember { mutableStateOf(0f) }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { st.secEditShown = false }) {
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -1387,14 +1396,33 @@ private fun SecEditSheet(st: NativeHomeStore, pal: HomePal) {
             Spacer(Modifier.height(6.dp))
             st.secOrder.forEachIndexed { idx, key ->
                 val on = key !in st.secOff
-                var dragAcc by remember(key) { mutableStateOf(0f) }
+                val isDragged = dragKey == key
+                var shiftTarget = 0
+                if (dragKey != null && !isDragged) {
+                    val steps = (dragDy / stridePx).roundToInt()
+                    val to = (dragFrom + steps).coerceIn(0, st.secOrder.lastIndex)
+                    shiftTarget = when {
+                        steps > 0 && idx in (dragFrom + 1)..to -> -stridePx.roundToInt()
+                        steps < 0 && idx in to until dragFrom -> stridePx.roundToInt()
+                        else -> 0
+                    }
+                }
+                val shiftAnim by androidx.compose.animation.core.animateIntOffsetAsState(
+                    targetValue = androidx.compose.ui.unit.IntOffset(0, shiftTarget),
+                    animationSpec = tween(180), label = "secShift$key"
+                )
                 Row(
-                    Modifier.fillMaxWidth().height(48.dp),
+                    Modifier.fillMaxWidth().height(48.dp)
+                        .zIndex(if (isDragged) 6f else 0f)
+                        .offset { if (isDragged) androidx.compose.ui.unit.IntOffset(0, dragDy.roundToInt()) else shiftAnim }
+                        .then(if (isDragged) Modifier.shadow(12.dp, RoundedCornerShape(12.dp)) else Modifier)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isDragged) pal.surface else Color.Transparent)
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     androidx.compose.material3.Text(names[key] ?: key, color = if (on) pal.label else pal.label3, fontSize = 15.sp, fontWeight = FontWeight(600))
                     Spacer(Modifier.weight(1f))
-                    // 开关
                     Box(
                         Modifier.size(width = 46.dp, height = 27.dp).clip(RoundedCornerShape(999.dp))
                             .background(if (on) NativeDockStore.accent else pal.separator)
@@ -1406,28 +1434,24 @@ private fun SecEditSheet(st: NativeHomeStore, pal: HomePal) {
                         Box(Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 2.dp).size(23.dp).clip(CircleShape).background(Color.White))
                     }
                     Spacer(Modifier.width(14.dp))
-                    // 拖动手柄
                     Box(
                         Modifier.size(36.dp)
                             .pointerInput(key) {
-                                detectVerticalDragGestures(
-                                    onDragEnd = { dragAcc = 0f },
-                                    onDragCancel = { dragAcc = 0f }
-                                ) { change, dy ->
-                                    change.consume()
-                                    dragAcc += dy
-                                    val step = 48.dp.toPx()
-                                    val cur = st.secOrder.indexOf(key)
-                                    if (dragAcc > step && cur < st.secOrder.lastIndex) {
-                                        val l = st.secOrder.toMutableList()
-                                        val t = l[cur]; l[cur] = l[cur + 1]; l[cur + 1] = t
-                                        st.secOrder = l; st.secSave(); dragAcc = 0f
-                                    } else if (dragAcc < -step && cur > 0) {
-                                        val l = st.secOrder.toMutableList()
-                                        val t = l[cur]; l[cur] = l[cur - 1]; l[cur - 1] = t
-                                        st.secOrder = l; st.secSave(); dragAcc = 0f
-                                    }
-                                }
+                                detectDragGestures(
+                                    onDragStart = { dragKey = key; dragFrom = st.secOrder.indexOf(key); dragDy = 0f },
+                                    onDrag = { change, amount -> change.consume(); dragDy += amount.y },
+                                    onDragEnd = {
+                                        val steps = (dragDy / stridePx).roundToInt()
+                                        val to = (dragFrom + steps).coerceIn(0, st.secOrder.lastIndex)
+                                        if (to != dragFrom) {
+                                            val l = st.secOrder.toMutableList()
+                                            val t = l.removeAt(dragFrom); l.add(to, t)
+                                            st.secOrder = l; st.secSave()
+                                        }
+                                        dragKey = null; dragDy = 0f
+                                    },
+                                    onDragCancel = { dragKey = null; dragDy = 0f }
+                                )
                             },
                         contentAlignment = Alignment.Center
                     ) {

@@ -748,10 +748,14 @@ fun NativeDramaRoot() {
             Column {
                 Box(
                     Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp)).background(pal.fill)
-                        .padding(horizontal = 14.dp, vertical = 11.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(120, 120, 128).copy(alpha = if (NativeDockStore.dark) 0.26f else 0.14f))
+                        .height(44.57.dp).padding(horizontal = 14.dp)
                 ) {
-                    if (st.query.isEmpty()) Text("搜短剧", color = pal.label3, fontSize = 15.sp)
+                    Text("⌕", color = pal.label3, fontSize = 18.sp,
+                        modifier = Modifier.align(Alignment.CenterStart))
+                    if (st.query.isEmpty()) Text("搜短剧", color = pal.label3, fontSize = 15.sp,
+                            modifier = Modifier.padding(start = 24.dp))
                     BasicTextField(
                         value = st.query,
                         onValueChange = {
@@ -768,7 +772,7 @@ fun NativeDramaRoot() {
                         keyboardActions = KeyboardActions(
                             onSearch = { NativeDramaEngine.loadFirst(ctx) }
                         ),
-                        modifier = Modifier.fillMaxWidth().padding(end = 28.dp)
+                        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 28.dp)
                     )
                     if (st.query.isNotEmpty()) {
                         Box(

@@ -200,22 +200,11 @@ object NativeHomeStore {
     // 不让位会被原生层盖住点不了）
     var platMenuOpen by mutableStateOf(false)
     // 板块编辑（cheng 2026-12-27 试版）：顺序+开关，存 aq_home_sections
-    var secOrder by mutableStateOf(listOf("duo","rec","channel","new","hot","rank","aiMusic","mood","playlists","singers","aiRec"))
+    var secOrder by mutableStateOf(listOf("aiRec","duo","rec","hot","new","channel","rank","aiMusic","mood","playlists","singers"))
     var secOff by mutableStateOf<Set<String>>(emptySet())
     var secEditShown by mutableStateOf(false)
     var secLoaded = false
-    fun secLoad() {
-        if (secLoaded) return; secLoaded = true
-        try {
-            val raw = NativeStorage.get("aq_home_sections") ?: return
-            val parts = raw.split("|")
-            val def = listOf("duo","rec","channel","new","hot","rank","aiMusic","mood","playlists","singers","aiRec")
-            val ord = parts[0].split(",").filter { it in def }.toMutableList()
-            for (d in def) if (d !in ord) ord.add(d)
-            secOrder = ord
-            if (parts.size > 1) secOff = parts[1].split(",").filter { it in def }.toSet()
-        } catch (_: Exception) { }
-    }
+    fun secLoad() { secLoaded = true } // 板块固定顺序（cheng 2026-12-27 定不编辑）
     fun secSave() {
         try { NativeStorage.set("aq_home_sections", secOrder.joinToString(",") + "|" + secOff.joinToString(",")) } catch (_: Exception) { }
     }
@@ -508,6 +497,39 @@ private fun HomeCover(url: String, modifier: Modifier, radius: androidx.compose.
     }
 }
 
+// 智能推荐大卡封面：人脸居中裁（cheng 2026-12-27），检测不到按上三分之一
+@Composable
+private fun AiRecCover(url: String, modifier: Modifier, bg: Color) {
+    val bmp = CoverBitmap(url)
+    val biasState = androidx.compose.runtime.produceState(-0.35f, bmp) {
+        val b = bmp ?: return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            try {
+                val w = 320
+                val h = (b.height * w / b.width).coerceAtLeast(1)
+                val small = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
+                    .copy(android.graphics.Bitmap.Config.RGB_565, false)
+                val faces = arrayOfNulls<android.media.FaceDetector.Face>(3)
+                val n = android.media.FaceDetector(w, h, 3).findFaces(small, faces)
+                if (n > 0 && faces[0] != null) {
+                    val pt = android.graphics.PointF()
+                    faces[0]!!.getMidPoint(pt)
+                    ((pt.y / h) * 2f - 1f).coerceIn(-1f, 1f)
+                } else -0.35f
+            } catch (_: Exception) { -0.35f }
+        }
+    }
+    Box(modifier.clip(RoundedCornerShape(18.dp)).background(bg)) {
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(), contentDescription = null,
+                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                alignment = androidx.compose.ui.BiasAlignment(0f, biasState.value)
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NativeHomeRoot(onAction: (String, String) -> Unit) {
@@ -628,6 +650,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
             ) {
                 for (secKey in st.secOrder) { if (secKey in st.secOff) continue; when (secKey) { "duo" -> {
                 // —— 双卡 ——
+                item(key = "duoHead") { SecHead("每日精选", null, pal) {} }
                 item(key = "duo") {
                     val accents = DUO_ACCENTS[st.duoPlat.ifEmpty { st.plat }]
                         ?: DUO_ACCENTS["qq"]!!
@@ -1243,13 +1266,13 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                             items(st.singers.size) { i ->
                                 val c = st.singers[i]
                                 Column(
-                                    Modifier.width(66.dp).homePress { onAction("singer", i.toString()) },
+                                    Modifier.width(80.dp).homePress { onAction("singer", i.toString()) },
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     HomeCover(
                                         c.cover,
-                                        Modifier.size(76.dp),
-                                        38.dp, pal.surface2
+                                        Modifier.size(80.dp),
+                                        40.dp, pal.surface2
                                     )
                                     Spacer(Modifier.height(6.dp))
                                     androidx.compose.material3.Text(
@@ -1264,9 +1287,6 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                 }
 } "aiRec" -> {
                 if (st.aiRec.isNotEmpty()) {
-                    item(key = "aiRecHead") {
-                        SecHead("智能推荐", null, pal) {}
-                    }
                     item(key = "aiRecCard") {
                         val pagerState = androidx.compose.foundation.pager
                             .rememberPagerState(pageCount = { st.aiRec.size })
@@ -1291,7 +1311,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                                     .clip(RoundedCornerShape(18.dp))
                                     .homePress { onAction("aiRec", page.toString()) }
                             ) {
-                                HomeCover(c.cover, Modifier.fillMaxSize(), 18.dp, pal.surface2)
+                                AiRecCover(c.cover, Modifier.fillMaxSize(), pal.surface2)
                                 Box(
                                     Modifier.fillMaxSize().background(
                                         Brush.verticalGradient(
@@ -1360,107 +1380,6 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                 }
                 }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun SecEditSheet() {
-    val st = NativeHomeStore
-    if (!st.secEditShown) return
-    val pal = remember(st.dark) { HomePal(st.dark) }
-    val names = mapOf("duo" to "双卡","rec" to "为你推荐","channel" to "频道","new" to "新歌首发","hot" to "热门歌曲","rank" to "精品榜单","aiMusic" to "AI音乐","mood" to "心情选歌","playlists" to "热门歌单","singers" to "热门歌手","aiRec" to "智能推荐")
-    val density = LocalDensity.current
-    val stridePx = with(density) { 48.5.dp.toPx() }
-    var dragKey by remember { mutableStateOf<String?>(null) }
-    var dragFrom by remember { mutableStateOf(0) }
-    var dragDy by remember { mutableStateOf(0f) }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { st.secEditShown = false }) {
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                .background(pal.surface)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp)
-        ) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(width = 40.dp, height = 5.dp).clip(RoundedCornerShape(999.dp)).background(pal.separator))
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Text("板块编辑", color = pal.label, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                Box(Modifier.clip(RoundedCornerShape(999.dp)).background(NativeDockStore.accent).clickable { st.secEditShown = false }.padding(horizontal = 16.dp, vertical = 5.dp)) {
-                    androidx.compose.material3.Text("完成", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight(600))
-                }
-            }
-            androidx.compose.material3.Text("按住右边拖动调顺序，开关控制显示", color = pal.label3, fontSize = 12.sp)
-            Spacer(Modifier.height(6.dp))
-            st.secOrder.forEachIndexed { idx, key ->
-                val on = key !in st.secOff
-                val isDragged = dragKey == key
-                var shiftTarget = 0
-                if (dragKey != null && !isDragged) {
-                    val steps = (dragDy / stridePx).roundToInt()
-                    val to = (dragFrom + steps).coerceIn(0, st.secOrder.lastIndex)
-                    shiftTarget = when {
-                        steps > 0 && idx in (dragFrom + 1)..to -> -stridePx.roundToInt()
-                        steps < 0 && idx in to until dragFrom -> stridePx.roundToInt()
-                        else -> 0
-                    }
-                }
-                val shiftAnim by androidx.compose.animation.core.animateIntOffsetAsState(
-                    targetValue = androidx.compose.ui.unit.IntOffset(0, shiftTarget),
-                    animationSpec = tween(180), label = "secShift$key"
-                )
-                Row(
-                    Modifier.fillMaxWidth().height(48.dp)
-                        .zIndex(if (isDragged) 6f else 0f)
-                        .offset { if (isDragged) androidx.compose.ui.unit.IntOffset(0, dragDy.roundToInt()) else shiftAnim }
-                        .then(if (isDragged) Modifier.shadow(12.dp, RoundedCornerShape(12.dp)) else Modifier)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isDragged) pal.surface else Color.Transparent)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    androidx.compose.material3.Text(names[key] ?: key, color = if (on) pal.label else pal.label3, fontSize = 15.sp, fontWeight = FontWeight(600))
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        Modifier.size(width = 46.dp, height = 27.dp).clip(RoundedCornerShape(999.dp))
-                            .background(if (on) NativeDockStore.accent else pal.separator)
-                            .clickable {
-                                st.secOff = if (on) st.secOff + key else st.secOff - key
-                                st.secSave()
-                            }
-                    ) {
-                        Box(Modifier.align(if (on) Alignment.CenterEnd else Alignment.CenterStart).padding(horizontal = 2.dp).size(23.dp).clip(CircleShape).background(Color.White))
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Box(
-                        Modifier.size(36.dp)
-                            .pointerInput(key) {
-                                detectDragGestures(
-                                    onDragStart = { dragKey = key; dragFrom = st.secOrder.indexOf(key); dragDy = 0f },
-                                    onDrag = { change, amount -> change.consume(); dragDy += amount.y },
-                                    onDragEnd = {
-                                        val steps = (dragDy / stridePx).roundToInt()
-                                        val to = (dragFrom + steps).coerceIn(0, st.secOrder.lastIndex)
-                                        if (to != dragFrom) {
-                                            val l = st.secOrder.toMutableList()
-                                            val t = l.removeAt(dragFrom); l.add(to, t)
-                                            st.secOrder = l; st.secSave()
-                                        }
-                                        dragKey = null; dragDy = 0f
-                                    },
-                                    onDragCancel = { dragKey = null; dragDy = 0f }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
-                            repeat(3) { Box(Modifier.size(width = 16.dp, height = 2.dp).clip(RoundedCornerShape(999.dp)).background(pal.label3)) }
-                        }
-                    }
-                }
-                if (idx < st.secOrder.lastIndex) Box(Modifier.fillMaxWidth().height(0.5.dp).background(pal.separator))
             }
         }
     }
@@ -1932,27 +1851,6 @@ fun HomeHeaderNative() {
                     y = with(density) { st.titleRectT.toDp() } - 2.7.dp
                 )
             )
-        }
-        if (NativeDockStore.page == "home" && st.platRectW > 0) {
-            Box(
-                Modifier.offset(
-                    x = with(density) { st.platRectL.toDp() } - 42.dp,
-                    y = with(density) { st.platRectT.toDp() } - 0.5.dp
-                ).size(30.dp).clip(CircleShape)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { st.secEditShown = true },
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(Modifier.size(19.dp)) {
-                    val sc = size.minDimension / 24f
-                    val path = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(4f * sc, 20f * sc); lineTo(4.6f * sc, 15.8f * sc)
-                        lineTo(16.2f * sc, 4.2f * sc); lineTo(19.8f * sc, 7.8f * sc)
-                        lineTo(8.2f * sc, 19.4f * sc); close()
-                    }
-                    drawPath(path, color = pal.label3, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.8f * sc, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-                    drawLine(pal.label3, androidx.compose.ui.geometry.Offset(14.6f * sc, 5.8f * sc), androidx.compose.ui.geometry.Offset(18.2f * sc, 9.4f * sc), strokeWidth = 1.8f * sc)
-                }
-            }
         }
         if (st.platRectW > 0) {
             HomePlatCapsule(st, pal, density)

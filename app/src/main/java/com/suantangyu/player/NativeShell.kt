@@ -207,7 +207,6 @@ fun ShellRoot(
         NativeSongSheet()
         // 板块编辑卡：盖层最末，压住 Dock 与标题行，周围变暗（cheng 2026-12-27）
         Box(Modifier.fillMaxSize().zIndex(5f)) {
-            SecEditSheet()
         }
         // 3.93.0：设置页六弹窗原生层——盖层最末，自带全屏罩压住 Dock 与标题行，设置页不再让位
         Box(Modifier.fillMaxSize().zIndex(5f)) {

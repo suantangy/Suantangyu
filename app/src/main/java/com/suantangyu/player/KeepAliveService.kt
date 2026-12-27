@@ -113,6 +113,16 @@ class KeepAliveService : Service() {
                     // 原生模式：位置直接读播放器（真实值），每秒对齐一次锚点并同步给网页
                     val prevSec = positionMs / 1000
                     syncAnchorFromPlayer()
+                    // 听书进度每 5 秒落书架（续播定位）
+                    if (playing && nativeKey.startsWith("book_") &&
+                        SystemClock.elapsedRealtime() - bookProgressAtMs > 5000
+                    ) {
+                        bookProgressAtMs = SystemClock.elapsedRealtime()
+                        try {
+                            songJsonForKey(nativeKey)?.let { noteBookProgress(it, positionMs) }
+                        } catch (_: Exception) {
+                        }
+                    }
                     // 3.1.1：进度过 85% 或剩余 <25s 时再同步一次队列——补 ARM
                     // 到达时播放器 IDLE / 索引无效导致同步提前 return 的缝；
                     // 前缀对上即 return，成本低；只同步已预置清单，不重新解析地址。
@@ -292,6 +302,8 @@ class KeepAliveService : Service() {
     // 3.3.5 出错自救：连续跳过计数（真出声即清零）
     private var errSkipCount = 0
     private var radioRetryKey: String = ""
+    private var bookRetryKey: String = ""
+    private var bookProgressAtMs: Long = 0L
     private var radioElapsedKey: String = ""
     private var radioElapsedBaseMs: Long = 0L
     private var radioElapsedSinceMs: Long = 0L
@@ -1882,6 +1894,20 @@ class KeepAliveService : Service() {
         if (sleepStop) fireBrainSleepStop()
     }
 
+    /** 听书书架记账：posMs<0 时读播放器当前位置 */
+    private fun noteBookProgress(sj: JSONObject, posMs: Long) {
+        val pos = if (posMs >= 0) posMs else try {
+            player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        } catch (_: Exception) { 0L }
+        NativeBookStore.noteProgress(
+            BookItem(
+                sj.optString("book_id"), sj.optString("name"),
+                sj.optString("teller"), "", sj.optString("cover")
+            ),
+            sj.optInt("chapter_idx", 1), sj.optString("chapter_title"), pos
+        )
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             // phase-3：播放列表原生接播在这里记账（服务自发 seek 接播同理）
@@ -1915,6 +1941,15 @@ class KeepAliveService : Service() {
             if (isPlaying) {
                 errSkipCount = 0
                 radioRetryKey = ""
+                bookRetryKey = ""
+                // 听书真出声才进书架
+                if (nativeKey.startsWith("book_")) {
+                    try {
+                        val sj = songJsonForKey(nativeKey)
+                        if (sj != null) noteBookProgress(sj, -1L)
+                    } catch (_: Exception) {
+                    }
+                }
                 // 电台真出声才记最近（死台不进最近）
                 if (nativeKey.startsWith("radio_")) {
                     try {
@@ -2057,6 +2092,33 @@ class KeepAliveService : Service() {
                 engineLog("引擎：本地文件播放失败，跳过 " + title)
                 val p = player
                 if (p != null) doSkipAfterError(p)
+                return
+            }
+            // 听书出错：重拉 /play 新址原地续播（地址过期/上游抽风），
+            // 重拉两次还死跳下一集，不走听歌回链
+            if (nativeKey.startsWith("book_")) {
+                val rk = nativeKey
+                val keepMs = try {
+                    player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+                } catch (_: Exception) { 0L }
+                engineLog("引擎：听书出错 " + title + " code=" + error.errorCode)
+                if (bookRetryKey != rk) {
+                    bookRetryKey = rk
+                    tickHandler.postDelayed({
+                        if (nativeActive && nativeKey == rk) {
+                            pendingSeekKey = rk
+                            pendingSeekMs = keepMs
+                            brainOpGen++
+                            brainStartKey = rk
+                            executeBrainAdvance(rk, "start", 0, true)
+                        }
+                    }, 1000)
+                } else {
+                    bookRetryKey = ""
+                    tickHandler.postDelayed({
+                        if (nativeActive && nativeKey == rk) brainManualNext()
+                    }, 300)
+                }
                 return
             }
             // 死台处理（cheng 2026-12-22 定）：重试一次原流，还死跳下一台，
@@ -3417,7 +3479,12 @@ class KeepAliveService : Service() {
             arr.put(
                 JSONObject()
                     .put("key", if (i < brainQueueKeys.size) brainQueueKeys[i] else "")
-                    .put("name", o.optString("name", "未知"))
+                    .put(
+                        "name",
+                        if (o.optString("source") == "book")
+                            o.optString("artist", "未知")
+                        else o.optString("name", "未知")
+                    )
                     .put(
                         "artist",
                         o.optString("artist").ifEmpty { o.optString("singer", "—") }
@@ -3926,6 +3993,13 @@ class KeepAliveService : Service() {
                         intent.getStringExtra("key").orEmpty(),
                         intent.getBooleanExtra("force", false)
                     )
+                    "playkeyseek" -> {
+                        // 听书续播：起播后定位到存的秒数
+                        val k = intent.getStringExtra("key").orEmpty()
+                        pendingSeekKey = k
+                        pendingSeekMs = intent.getLongExtra("seekMs", 0L)
+                        brainPlayKey(k, true)
+                    }
                     "switchsrc" -> manualSwitchSource()
                     "switchplat" -> manualSwitchPlatform()
                     "roam_play" -> manualRoamPlay(
@@ -3942,10 +4016,12 @@ class KeepAliveService : Service() {
                             brainPlayKey(pool.random(), true)
                         }
                     }
-                    "stopradio" -> {
-                        // 关电台页签即退出电台，恢复上次音乐（cheng 2026-12-22 定）
-                        if (brainCurKey.startsWith("radio_") ||
-                            brainQueueKeys.firstOrNull()?.startsWith("radio_") == true
+                    "stopradio", "stopbook" -> {
+                        // 关电台/听书页签即退出，恢复上次音乐（cheng 定）
+                        val pfx = if (intent.getStringExtra("cmd") == "stopbook")
+                            "book_" else "radio_"
+                        if (brainCurKey.startsWith(pfx) ||
+                            brainQueueKeys.firstOrNull()?.startsWith(pfx) == true
                         ) {
                             stopNative()
                             var restored = false
@@ -3959,7 +4035,7 @@ class KeepAliveService : Service() {
                                     if (arr != null) for (i in 0 until arr.length()) {
                                         val sj = arr.optJSONObject(i) ?: continue
                                         val k = LxResolver.keyOfJson(sj)
-                                        if (k.isEmpty() || k.startsWith("radio_")) continue
+                                        if (k.isEmpty() || k.startsWith("radio_") || k.startsWith("book_")) continue
                                         qs.add(sj); ks.add(k)
                                     }
                                     if (qs.isNotEmpty()) {
@@ -4226,11 +4302,13 @@ class KeepAliveService : Service() {
         try {
             val newRadio = ks.firstOrNull()?.startsWith("radio_") == true
             val oldRadio = brainQueueKeys.firstOrNull()?.startsWith("radio_") == true
+            val newBook = ks.firstOrNull()?.startsWith("book_") == true
+            val oldBook = brainQueueKeys.firstOrNull()?.startsWith("book_") == true
             if (newRadio && brainSleepAfterTrack) {
                 brainSleepAfterTrack = false
                 engineLog("引擎：进电台取消「播完本首」定时")
             }
-            if (newRadio && !oldRadio && brainQueue.isNotEmpty()) {
+            if ((newRadio || newBook) && !oldRadio && !oldBook && brainQueue.isNotEmpty()) {
                 val po = JSONObject()
                 po.put("queue", org.json.JSONArray(brainQueue))
                 po.put("curKey", brainCurKey)
@@ -4406,7 +4484,8 @@ class KeepAliveService : Service() {
         }
         val di = brainQueueKeys.indexOf(targetKey)
         val desc = if (di >= 0) brainQueue[di] else null
-        if (desc == null || configSources.isEmpty()) {
+        if (desc == null || (configSources.isEmpty() &&
+                desc.optString("source") != "book" && desc.optString("luri").isEmpty())) {
             // 无描述符/无音源：退回旧路兜底（跑道队首或宽限等页面）；
             // 起播无跑道可退时必须给终点回执，不许把点播晾在静默里
             if (armedItems.isNotEmpty()) doArmedAdvance()
@@ -4849,8 +4928,10 @@ class KeepAliveService : Service() {
                 return
             }
         }
-        if (force && key == brainCurrentKey()) {
-            // cheng 定：换音质接着播
+        if (force && key == brainCurrentKey() &&
+            !(pendingSeekKey == key && pendingSeekMs > 2000L)
+        ) {
+            // cheng 定：换音质接着播（听书续播预置的定位不覆盖）
             pendingSeekKey = key
             pendingSeekMs = try {
                 player?.currentPosition?.coerceAtLeast(0L) ?: 0L

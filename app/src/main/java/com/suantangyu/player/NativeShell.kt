@@ -130,6 +130,9 @@ fun ShellRoot(
             ShellSlot(shown = NativeRadioStore.slotShown) {
                 NativeRadioRoot()
             }
+            ShellSlot(shown = NativeBookStore.slotShown) {
+                NativeBookRoot()
+            }
 
             // 标题行：自带 headerNow() 门控，层序在页签页之上、详情之下
             Box(Modifier.fillMaxSize().zIndex(2f)) {
@@ -149,7 +152,8 @@ fun ShellRoot(
             (NativeDockStore.page == "home" || NativeDockStore.page == "search" ||
                 NativeDockStore.page == "lib" || NativeDockStore.page == "set" ||
                 NativeDockStore.page == "create" ||
-                NativeDockStore.page == "radio")
+                NativeDockStore.page == "radio" ||
+                NativeDockStore.page == "book")
         ) {
             HomePlatMenu(
                 onSelect = onPlatMenuSelect,

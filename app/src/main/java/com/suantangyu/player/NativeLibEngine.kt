@@ -64,9 +64,9 @@ object NativeLibEngine {
     }
 
     private fun listOf(key: String): List<JSONObject> = when (key) {
-        "fav" -> readArr("aq_fav").filter { it.optString("source") != "radio" }
+        "fav" -> readArr("aq_fav").filter { it.optString("source") != "radio" && it.optString("source") != "book" }
         "favPl" -> readArr("aq_fav_pl")
-        "recent" -> readArr("aq_recent").filter { it.optString("source") != "radio" }
+        "recent" -> readArr("aq_recent").filter { it.optString("source") != "radio" && it.optString("source") != "book" }
         "local" -> localList()
         "dl" -> readArr("aq_dl")
         else -> emptyList()
@@ -228,7 +228,7 @@ object NativeLibEngine {
 
     /** 照网页 pushRecent：unshift、按 key 去重、100 封顶 */
     fun recordRecent(song: JSONObject) {
-        if (song.optString("source") == "radio") return // 电台不进资料库（cheng 2026-12-22 定）
+        if (song.optString("source") == "radio" || song.optString("source") == "book") return // 电台/听书不进资料库
         if (!owns()) return
         try {
             val k = AqData.keyOf(song)

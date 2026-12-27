@@ -228,7 +228,8 @@ object NativeHomeStore {
             NativeDockStore.page == "set" ||
             // AI 创作页同例：标题栏固定照其它页面（cheng 2026-12-19）
             NativeDockStore.page == "create" ||
-            NativeDockStore.page == "radio") &&
+            NativeDockStore.page == "radio" ||
+            NativeDockStore.page == "book") &&
             rectWidthPx > 0 && rectHeightPx > 0
 
     fun blurActive(): Boolean =
@@ -1826,6 +1827,8 @@ fun HomeHeaderNative() {
                     "AI创作"
                 } else if (NativeDockStore.page == "radio") {
                     "电台"
+                } else if (NativeDockStore.page == "book") {
+                    "听书"
                 } else {
                     st.titleText
                 },

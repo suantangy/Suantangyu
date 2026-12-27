@@ -992,7 +992,7 @@ fun NativeSetRoot(onAction: (String, String, String) -> Unit) {
                             SetCard(pal) {
                                 SetHeadRow(
                                     "底部页签",
-                                    "AI创作关掉只藏入口；电台关掉同时停播退出",
+                                    "AI创作关掉只藏入口；电台/听书关掉同时停播退出",
                                     pal, divider = false
                                 )
                                 Box(
@@ -1084,6 +1084,33 @@ fun NativeSetRoot(onAction: (String, String, String) -> Unit) {
                                                     .putExtra("cmd", "stopradio")
                                             )
                                             if (NativeDockStore.page == "radio") {
+                                                act?.goPageNative("home")
+                                            }
+                                        } catch (_: Exception) {
+                                        }
+                                    }
+                                }
+                                SetAiRow(
+                                    "听书",
+                                    if (NativeBookStore.tabOn) "开" else "关",
+                                    4f, 14f, pal
+                                ) {
+                                    NativeBookStore.tabOn = !NativeBookStore.tabOn
+                                    NativeStorage.set(
+                                        "aq_book_tab",
+                                        if (NativeBookStore.tabOn) "1" else "0"
+                                    )
+                                    if (!NativeBookStore.tabOn) {
+                                        // 关页签隐藏并退出听书（照电台同规）
+                                        try {
+                                            val act = MainActivity.instance
+                                            act?.startService(
+                                                android.content.Intent(
+                                                    act, KeepAliveService::class.java
+                                                ).setAction(KeepAliveService.ACTION_BRAIN_CMD)
+                                                    .putExtra("cmd", "stopbook")
+                                            )
+                                            if (NativeDockStore.page == "book") {
                                                 act?.goPageNative("home")
                                             }
                                         } catch (_: Exception) {

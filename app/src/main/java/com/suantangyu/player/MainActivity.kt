@@ -235,8 +235,13 @@ class MainActivity : AppCompatActivity() {
                 goPageNative("home")
             } else if (NativeCreateStore.dialogCount > 0) {
                 NativeCreateStore.backSignal++
+            } else if (NativeDockStore.page == "book" &&
+                NativeBookStore.detail != null
+            ) {
+                NativeBookEngine.closeDetail()
             } else if (NativeDockStore.page == "create" ||
-                NativeDockStore.page == "radio"
+                NativeDockStore.page == "radio" ||
+                NativeDockStore.page == "book"
             ) {
                 NativeDockStore.collapsed = false
                 goPageNative("home")
@@ -782,7 +787,7 @@ class MainActivity : AppCompatActivity() {
                 NativePlayerStore.fav = false
                 NativePlayerStore.quality = ""
                 // 3.101.0：歌词本地化——当前歌变了，引擎自己取词
-                if (webDataMode) {
+                if (webDataMode && !uiKey.startsWith("book_") && !uiKey.startsWith("radio_")) {
                     try { NativeLyricsEngine.onSongChanged(svc.songJsonForKey(uiKey)) } catch (_: Exception) {}
                     // 3.105.0：播放器杂项自给（原数据页推送字段）——喜欢/
                     // 进度条样式/故事/评论/弹幕/跟唱标记全从存储与引擎算
@@ -915,6 +920,7 @@ class MainActivity : AppCompatActivity() {
             try { syncSetView() } catch (_: Exception) {}
             try { syncCreateView() } catch (_: Exception) {}
             try { syncRadioView() } catch (_: Exception) {}
+            try { syncBookView() } catch (_: Exception) {}
         } else {
             runJsOnPage("window.__aqDockGo&&window.__aqDockGo('$p')")
         }
@@ -971,6 +977,7 @@ class MainActivity : AppCompatActivity() {
                 syncSetView()
                 syncCreateView()
                 syncRadioView()
+                syncBookView()
             } catch (_: Exception) {
             }
         }
@@ -1011,7 +1018,7 @@ class MainActivity : AppCompatActivity() {
                 // uiKey 守卫永远等不到变化，onSongChanged 自 3.101 起
                 // 从未触发过。触发点搬到这里（常驻路径，不依赖播放页
                 // 是否打开）。
-                if (webDataMode) {
+                if (webDataMode && !uiKey.startsWith("book_") && !uiKey.startsWith("radio_")) {
                     try { NativeLyricsEngine.onSongChanged(svc.songJsonForKey(uiKey)) } catch (_: Exception) {}
                 }
                 requestPlayerPushBurst()
@@ -1268,6 +1275,11 @@ class MainActivity : AppCompatActivity() {
     /** 电台页显隐：纯原生页，只看页签 */
     private fun syncRadioView() {
         NativeRadioStore.slotShown = NativeDockStore.page == "radio"
+    }
+
+    /** 听书页显隐：纯原生页，只看页签 */
+    private fun syncBookView() {
+        NativeBookStore.slotShown = NativeDockStore.page == "book"
     }
 
     /** 3.86.5：主页独立视图的显隐与位置（跟快照 rect 走；INVISIBLE 保住滚动状态） */

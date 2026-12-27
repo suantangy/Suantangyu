@@ -184,6 +184,7 @@ private const val D_HOME = "M12 3.2L4 10v10h5v-6h6v6h5V10l-8-6.8z"
 // -711：魔法棒（cheng 截图红圈款）：斜棒＋三颗四角星，颜色随页签同一套
 private const val D_CREATE = "M4.2 17.6l6.9-6.9a1.8 1.8 0 0 1 2.5 0l1.4 1.4a1.8 1.8 0 0 1 0 2.5l-6.9 6.9a1.8 1.8 0 0 1-2.5 0l-1.4-1.4a1.8 1.8 0 0 1 0-2.5zM7 3.2l.9 2.6 2.6.9-2.6.9L7 10.2l-.9-2.6-2.6-.9 2.6-.9zM16.4 2.6l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9zM18.6 11.4l.8 2.3 2.3.8-2.3.8-.8 2.3-.8-2.3-2.3-.8 2.3-.8z"
 private const val D_RADIO = "M12 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM8.6 6.8a7.4 7.4 0 0 0 0 10.4l1.5-1.5a5.3 5.3 0 0 1 0-7.4L8.6 6.8zM15.4 6.8l-1.5 1.5a5.3 5.3 0 0 1 0 7.4l1.5 1.5a7.4 7.4 0 0 0 0-10.4zM6 4.2a11 11 0 0 0 0 15.6l1.5-1.5a8.9 8.9 0 0 1 0-12.6L6 4.2zM18 4.2l-1.5 1.5a8.9 8.9 0 0 1 0 12.6l1.5 1.5a11 11 0 0 0 0-15.6z"
+private const val D_BOOK = "M6 3h13a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 2v14h12V5H6zm2 3h8v2H8V8zm0 4h8v2H8v-2z"
 private const val D_LIB = "M4 5h16v2H4V5zm0 6h16v2H4v-2zm0 6h10v2H4v-2z"
 private const val D_GEAR =
     "M19.1 12.9a7.4 7.4 0 0 0 0-1.8l2-1.6a.5.5 0 0 0 .1-.6l-1.9-3.3a.5.5 0 0 0-.6-.2l-2.4 1a7 7 0 0 0-1.6-1l-.4-2.5a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4l-.4 2.5a7 7 0 0 0-1.6 1l-2.4-1a.5.5 0 0 0-.6.2L2.7 8.9a.5.5 0 0 0 .1.6l2 1.6a7.4 7.4 0 0 0 0 1.8l-2 1.6a.5.5 0 0 0-.1.6l1.9 3.3a.5.5 0 0 0 .6.2l2.4-1a7 7 0 0 0 1.6 1l.4 2.5a.5.5 0 0 0 .5.4h3.8a.5.5 0 0 0 .5-.4l.4-2.5a7 7 0 0 0 1.6-1l2.4 1a.5.5 0 0 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6l-2-1.6zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"
@@ -992,10 +993,12 @@ private fun DockTabBar(
                     Triple("lib", "资料库", 2),
                     Triple("create", "AI创作", 3),
                     Triple("radio", "电台", 4),
-                    Triple("set", "设置", 5)
+                    Triple("book", "听书", 5),
+                    Triple("set", "设置", 6)
                 ).filter {
                     (it.first != "create" || NativeCreateStore.tabOn) &&
-                        (it.first != "radio" || NativeRadioStore.tabOn)
+                        (it.first != "radio" || NativeRadioStore.tabOn) &&
+                        (it.first != "book" || NativeBookStore.tabOn)
                 }
                 for ((p, label, _) in tabs) {
                     val on = page == p
@@ -1018,6 +1021,7 @@ private fun DockTabBar(
                                 "lib" -> DockSvg(D_LIB, 24.dp, col)
                                 "create" -> DockSvg(D_CREATE, 24.dp, col)
                                 "radio" -> DockSvg(D_RADIO, 24.dp, col)
+                                "book" -> DockSvg(D_BOOK, 24.dp, col)
                                 else -> DockSvg(D_GEAR, 24.dp, col)
                             }
                         }

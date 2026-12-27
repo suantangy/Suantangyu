@@ -1826,8 +1826,14 @@ fun NativePlayerRoot(
     // 沉浸隐藏封面工具（cheng 定）
     // 电台模式（cheng 2026-12-22 定）：工具栏只留收藏/定时/音效/封面
     val isRadio = st.songKey.startsWith("radio_")
+    // 听书模式（cheng 2026-12-27 定）：照电台骨架，工具留收藏/倍速/定时/音效/封面，
+    // 进度能拖、定时含「播完本首」
+    val isBook = st.songKey.startsWith("book_")
     val visibleToolOrder = when {
         isRadio -> listOf("fav") + toolOrder.filter {
+            it == "sleep" || it == "eq" || (it == "cover" && !immersive)
+        }
+        isBook -> listOf("fav", "speed") + toolOrder.filter {
             it == "sleep" || it == "eq" || (it == "cover" && !immersive)
         }
         immersive -> toolOrder.filter { it != "cover" }
@@ -1872,7 +1878,7 @@ fun NativePlayerRoot(
     val toolBarLeftPx = with(density) { 18.dp.toPx() }
     val toolBarRightPx = with(density) { (conf.screenWidthDp.dp - 18.dp).toPx() }
     fun enterToolArrange() {
-        if (toolArranging || isRadio) return // 电台四工具不编排，免弄乱听歌顺序
+        if (toolArranging || isRadio || isBook) return // 电台/听书工具不编排，免弄乱听歌顺序
         toolArranging = true
         try { toolHaptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
         try {
@@ -2142,7 +2148,7 @@ fun NativePlayerRoot(
                             }
                         )
                     )
-                    if (st.dmOn && !isRadio) {
+                    if (st.dmOn && !isRadio && !isBook) {
                         // 弹幕位置对齐经典封面区，不贴顶（cheng 定）
                         DanmakuLayer(
                             st.songKey, st.playing,
@@ -2251,7 +2257,7 @@ fun NativePlayerRoot(
             ) {
                 val bmp = CoverBitmap(shownCover)
                 CoverArt(coverStyle, bmp, st.title, st.playing, accent, artSize)
-                if (st.dmOn && !isRadio) {
+                if (st.dmOn && !isRadio && !isBook) {
                     // 弹幕整屏宽:右边缘进、左边缘出(照网页 dmLayer 铺满 wrap)
                     DanmakuLayer(
                         st.songKey, st.playing,
@@ -2273,8 +2279,8 @@ fun NativePlayerRoot(
             // 只各露一行)。改同构:外 Box 占满弹性区(空态同理,
             // 3.84.26),故事行改浮层贴框底,列表直抵进度区间距
             Box(Modifier.fillMaxWidth().weight(1f)) {
-            // 电台无歌词区（cheng 2026-12-22 定藏）
-            if (!isRadio) LyricsListContent(
+            // 电台/听书无歌词区（cheng 定藏）
+            if (!isRadio && !isBook) LyricsListContent(
                 shownPosState, st.lyrics, lyOn, wht, darkUi, accent,
                 st.transOn, st.ktvOn, ktvPosState, w50, w70, onSeek, onTool,
                 full = false,
@@ -2291,7 +2297,7 @@ fun NativePlayerRoot(
             // App 74px(≈35dp),差约 7dp,offset 2->9 补掉
             val label2 = if (darkUi) Color(0xFF3C3C43).copy(alpha = 0.72f)
                 else Color(0xFFEBEBF5).copy(alpha = 0.68f)
-            if (!isRadio) Row(
+            if (!isRadio && !isBook) Row(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .offset(y = 9.dp)
                     .padding(horizontal = 24.dp),
@@ -2330,7 +2336,7 @@ fun NativePlayerRoot(
                     }
                 }
             }
-            if (immersive && !isRadio) {
+            if (immersive && !isRadio && !isBook) {
                 // 右侧竖排：故事/评论/喜欢/译（cheng 定，治歌词重叠）
                 Column(
                     Modifier.align(Alignment.BottomEnd)
@@ -2478,7 +2484,7 @@ fun NativePlayerRoot(
                 "${st.rate.toLong()}.0x"
             } else "${st.rate}x"
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                val cellW = if (isRadio) (maxWidth - 12.dp) / visibleToolOrder.size.coerceAtLeast(1).toFloat()
+                val cellW = if (isRadio || isBook) (maxWidth - 12.dp) / visibleToolOrder.size.coerceAtLeast(1).toFloat()
                     else (maxWidth - 12.dp - 6.dp) / 5.28f
                 Box(
                     Modifier.fillMaxWidth()
@@ -2518,6 +2524,26 @@ fun NativePlayerRoot(
                                     }
                                 }
                                 "fav" -> {
+                                    if (isBook) {
+                                        val bid = st.songKey.removePrefix("book_")
+                                            .substringBefore("|").substringBeforeLast("_")
+                                        val inShelf = NativeBookStore.shelfOf(bid) != null
+                                        label = "书架"
+                                        on = inShelf
+                                        action = {
+                                            if (inShelf) NativeBookStore.removeFromShelf(bid)
+                                            else {
+                                                val idx = st.songKey
+                                                    .substringBefore("|")
+                                                    .substringAfterLast("_")
+                                                    .toIntOrNull() ?: 1
+                                                NativeBookStore.noteProgress(
+                                                    BookItem(bid, st.title, cover = st.cover),
+                                                    idx, "", 0L
+                                                )
+                                            }
+                                        }
+                                    } else {
                                     val cur = NativeRadioStore.stationForKey(
                                         st.songKey, st.title, st.cover
                                     )
@@ -2536,6 +2562,7 @@ fun NativePlayerRoot(
                                                 NativeLikeFxStore.kind = ""
                                             }
                                         }
+                                    }
                                     }
                                 }
                                 "sleep" -> {

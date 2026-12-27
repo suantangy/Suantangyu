@@ -300,6 +300,14 @@ object LxResolver {
     ): Prov? {
         // 3.58.0：本地音乐——歌自带本地地址（luri）时不走解析链，
         // 直接交回本地地址由脑子播；不写脚本日志段（本地歌没走脚本）
+        // 听书（cheng 2026-12-27）：章节地址现拉 tingyou /play，
+        // 不走脚本链、不写脚本日志段；出错回链重走这里即重拉新址
+        if (song.optString("source") == "book") {
+            val url = NativeBookEngine.playUrlSync(
+                song.optString("book_id"), song.optInt("chapter_idx", 1)
+            )
+            return if (url != null) Prov(url, false, "听书", "") else null
+        }
         val luri = song.optString("luri")
         if (luri.isNotEmpty()) return Prov(luri, false, "本地音乐", "")
         // 3.12.0：解析分段记录（脚本日志搬进脑子）——一进一出包一段，

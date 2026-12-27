@@ -1024,6 +1024,8 @@ fun NativeQueueRoot(
                 Text(
                     text = if (items.firstOrNull()?.key?.startsWith("radio_") == true)
                         "电台列表 · ${items.size} 个台"
+                    else if (items.firstOrNull()?.key?.startsWith("book_") == true)
+                        "章节列表 · ${items.size} 集"
                     else "播放列表 · ${items.size} 首",
                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     color = titleColor, letterSpacing = 0.3.sp,

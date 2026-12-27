@@ -49,6 +49,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -914,6 +916,9 @@ fun NativeDramaDetailRoot() {
     Box(
         Modifier.fillMaxSize()
             .offset { androidx.compose.ui.unit.IntOffset(0, dragA.value.toInt()) }
+            .graphicsLayer {
+                alpha = maxOf(0.28f, 1f - dragA.value / 2400f)
+            }
             .background(Color(0xFF0C0C0E))
     ) {
         val wallBmp = CoverBitmap(item.cover, full = true)
@@ -946,91 +951,7 @@ fun NativeDramaDetailRoot() {
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 150.dp)
         ) {
             item(key = "head") {
-                Column(
-                    Modifier.fillMaxWidth().padding(
-                        start = 20.dp, end = 20.dp, top = 90.dp, bottom = 18.dp
-                    ),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    DramaCover(
-                        item.cover, DramaPal(true),
-                        Modifier.width(120.dp).aspectRatio(0.72f)
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        item.title, color = Color.White, fontSize = 22.sp,
-                        fontWeight = FontWeight(700), maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                    if (item.epCount > 0) {
-                        Text(
-                            "全${item.epCount}集",
-                            color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                    }
-                    if (item.desc.isNotEmpty()) {
-                        Text(
-                            item.desc, color = Color.White.copy(alpha = 0.52f),
-                            fontSize = 12.sp, lineHeight = 18.sp, maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier.padding(top = 8.dp).fillMaxWidth(0.92f)
-                        )
-                    }
-                    Row(
-                        Modifier.padding(top = 18.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val fav = st.isFav(item.id)
-                        Box(
-                            Modifier.size(40.dp).clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { st.toggleFav(item) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            DetailHeart(
-                                22.dp,
-                                if (fav) Color(0xFFFA2D48) else Color.White,
-                                filled = fav, strokeW = 2f
-                            )
-                        }
-                        Box(
-                            Modifier.width(260.dp).height(46.dp)
-                                .clip(RoundedCornerShape(percent = 50))
-                                .background(accent)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    val eps = st.episodes
-                                    if (eps.isNotEmpty()) {
-                                        val target = eps.firstOrNull {
-                                            it.number == (rec?.epIdx ?: 1)
-                                        } ?: eps.first()
-                                        NativeDramaEngine.play(ctx, item, target)
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                DetailPlayIcon(14.dp, Color.White)
-                                Text(
-                                    if (rec != null) "续看第${rec.epIdx}集" else "开始观看",
-                                    color = Color.White, fontSize = 15.sp,
-                                    fontWeight = FontWeight(600)
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(40.dp))
-                    }
-                }
+                DramaHero(item, rec, accent)
             }
             item(key = "epHead") {
                 Text(
@@ -1106,6 +1027,181 @@ fun NativeDramaDetailRoot() {
                 ) { NativeDramaEngine.closeDetail() }
         )
     }
+    }
+}
+
+
+/** 短剧详情头：照听书/音乐详情——整幅封面渐隐进模糊墙 */
+@Composable
+private fun DramaHero(item: DramaItem, rec: DramaRecent?, accent: Color) {
+    val st = NativeDramaStore
+    val ctx = LocalContext.current
+    val heroH = 460.dp
+    Box(Modifier.fillMaxWidth().height(heroH).clipToBounds()) {
+        val bmp = CoverBitmap(item.cover, full = true)
+        if (bmp != null) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val iw = bmp.width.toFloat()
+                val ih = bmp.height.toFloat()
+                val w = size.width
+                val h = size.height
+                val s0 = maxOf(w / iw, h / ih)
+                var dw = iw * s0
+                var dh = ih * s0
+                var ox = (w - dw) * 0.5f
+                var oy = (h - dh) * 0.28f
+                val cx = w * 0.5f
+                val cy = h * 0.28f
+                ox = cx + (ox - cx) * 1.02f
+                oy = cy + (oy - cy) * 1.02f
+                dw *= 1.02f
+                dh *= 1.02f
+                val img = bmp.asImageBitmap()
+                val cf = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                    satBrightMatrix(1.04f, 0.94f)
+                )
+                fun drawSlice(top: Float, bottom: Float, a: Float) {
+                    if (a <= 0.001f) return
+                    clipRect(0f, top, w, bottom) {
+                        drawImage(
+                            image = img,
+                            srcOffset = androidx.compose.ui.unit.IntOffset(0, 0),
+                            srcSize = androidx.compose.ui.unit.IntSize(bmp.width, bmp.height),
+                            dstOffset = androidx.compose.ui.unit.IntOffset(ox.toInt(), oy.toInt()),
+                            dstSize = androidx.compose.ui.unit.IntSize(dw.toInt(), dh.toInt()),
+                            alpha = a,
+                            colorFilter = cf,
+                            filterQuality = androidx.compose.ui.graphics.FilterQuality.High
+                        )
+                    }
+                }
+                drawSlice(0f, h * 0.42f, 1f)
+                val stops = listOf(
+                    0.42f to 1f, 0.62f to 0.78f, 0.80f to 0.35f,
+                    0.92f to 0.08f, 1f to 0f
+                )
+                fun maskAt(f: Float): Float {
+                    for (i in 0 until stops.size - 1) {
+                        val (x0, a0) = stops[i]
+                        val (x1, a1) = stops[i + 1]
+                        if (f <= x1) return a0 + (a1 - a0) * (f - x0) / (x1 - x0)
+                    }
+                    return 0f
+                }
+                val bands = 288
+                for (i in 0 until bands) {
+                    val f0 = 0.42f + 0.58f * i / bands
+                    val f1 = 0.42f + 0.58f * (i + 1) / bands
+                    drawSlice(h * f0, h * f1, maskAt((f0 + f1) / 2f))
+                }
+            }
+        }
+        Box(
+            Modifier.fillMaxSize().background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0f to Color.Black.copy(alpha = 0.36f),
+                        0.16f to Color.Black.copy(alpha = 0.08f),
+                        0.36f to Color.Transparent
+                    )
+                )
+            )
+        )
+        Box(
+            Modifier.fillMaxWidth().height(heroH * 0.48f)
+                .align(Alignment.BottomCenter)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to Color.Transparent,
+                            0.48f to Color.Black.copy(alpha = 0.28f),
+                            0.78f to Color.Black.copy(alpha = 0.22f),
+                            1f to Color.Transparent
+                        )
+                    )
+                )
+        )
+        Column(
+            Modifier.fillMaxSize()
+                .padding(start = 20.dp, end = 20.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.Bottom,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                item.title, color = Color.White, fontSize = 22.sp,
+                fontWeight = FontWeight(700), maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (item.epCount > 0) {
+                Text(
+                    "全${item.epCount}集",
+                    color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+            if (item.desc.isNotEmpty()) {
+                Text(
+                    item.desc, color = Color.White.copy(alpha = 0.52f),
+                    fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp).fillMaxWidth(0.92f)
+                )
+            }
+            Row(
+                Modifier.padding(top = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val fav = st.isFav(item.id)
+                Box(
+                    Modifier.size(40.dp).clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { st.toggleFav(item) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    DetailHeart(
+                        22.dp,
+                        if (fav) Color(0xFFFA2D48) else Color.White,
+                        filled = fav, strokeW = 2f
+                    )
+                }
+                Box(
+                    Modifier.width(260.dp).height(46.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(accent)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            val eps = st.episodes
+                            if (eps.isNotEmpty()) {
+                                val target = eps.firstOrNull {
+                                    it.number == (rec?.epIdx ?: 1)
+                                } ?: eps.first()
+                                NativeDramaEngine.play(ctx, item, target)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DetailPlayIcon(14.dp, Color.White)
+                        Text(
+                            if (rec != null) "续看第${rec.epIdx}集" else "开始观看",
+                            color = Color.White, fontSize = 15.sp,
+                            fontWeight = FontWeight(600)
+                        )
+                    }
+                }
+                Spacer(Modifier.width(40.dp))
+            }
+        }
     }
 }
 

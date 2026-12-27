@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +45,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -223,7 +227,7 @@ object NativeDramaEngine {
                 withContext(Dispatchers.Main) {
                     if (gen != loadGen) return@withContext
                     st.loading = false
-                    st.items = page.items.map(DramaItem::of)
+                    st.items = page.items.map(DramaItem::of).distinctBy { it.id }
                     st.cursor = page.cursor
                     st.hasMore = page.hasMore
                     st.loadedOnce = true
@@ -679,12 +683,15 @@ fun NativeDramaRoot() {
         st.section == "fav" -> st.favs
         else -> st.items
     }
-    // 搜索框和分类跟内容一起滚（照听书，cheng 2026-12-28）
+    // 搜索框和分类跟内容一起滚（照听书，cheng 2026-12-28）；
+    // 内容区在标题行下面，顶栏不透明（照其它页面）
+    Column(Modifier.fillMaxSize().background(pal.bg)) {
+    Spacer(Modifier.height(topInset))
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
-        modifier = Modifier.fillMaxSize().background(pal.bg),
+        modifier = Modifier.weight(1f),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-            start = 16.dp, end = 16.dp, top = topInset, bottom = 150.dp
+            start = 16.dp, end = 16.dp, bottom = 150.dp
         ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -840,6 +847,7 @@ fun NativeDramaRoot() {
             }
         }
     }
+    }
 }
 
 /** 短剧详情：照听书详情——全屏盖标题行、封面渐隐模糊墙、选集网格 */
@@ -854,7 +862,60 @@ fun NativeDramaDetailRoot() {
         return
     }
     val rec = st.recentOf(item.id)
-    Box(Modifier.fillMaxSize().background(Color(0xFF0C0C0E))) {
+    // 下拉关闭照音乐/听书详情：列表在顶下拉接管，过 90dp 松手关
+    val dragA = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val density2 = androidx.compose.ui.platform.LocalDensity.current
+    Box(
+        Modifier.fillMaxSize()
+            .pointerInput(listState) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var engaged = false
+                    var dy = 0f
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        dy = ch.position.y - down.position.y
+                        if (!engaged && dy > 12.dp.toPx() &&
+                            listState.firstVisibleItemIndex == 0 &&
+                            listState.firstVisibleItemScrollOffset <= 4.dp.roundToPx()
+                        ) {
+                            engaged = true
+                        }
+                        if (engaged) {
+                            val d = maxOf(0f, dy)
+                            scope.launch { dragA.snapTo(d) }
+                        }
+                    }
+                    if (engaged) {
+                        if (dragA.value > 90.dp.toPx()) {
+                            scope.launch {
+                                dragA.animateTo(
+                                    2400f,
+                                    androidx.compose.animation.core.tween(320)
+                                )
+                                NativeDramaEngine.closeDetail()
+                            }
+                        } else {
+                            scope.launch {
+                                dragA.animateTo(
+                                    0f,
+                                    androidx.compose.animation.core.tween(350)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
+    Box(
+        Modifier.fillMaxSize()
+            .offset { androidx.compose.ui.unit.IntOffset(0, dragA.value.toInt()) }
+            .background(Color(0xFF0C0C0E))
+    ) {
         val wallBmp = CoverBitmap(item.cover, full = true)
         if (wallBmp != null && android.os.Build.VERSION.SDK_INT >= 31) {
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp))) {
@@ -881,6 +942,7 @@ fun NativeDramaDetailRoot() {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 150.dp)
         ) {
             item(key = "head") {
@@ -1044,6 +1106,7 @@ fun NativeDramaDetailRoot() {
                 ) { NativeDramaEngine.closeDetail() }
         )
     }
+    }
 }
 
 /** 短剧播放：全屏竖屏，点按暂停/继续，播完自动下一集 */
@@ -1123,14 +1186,33 @@ fun NativeDramaPlayRoot() {
                 .fillMaxWidth()
                 .aspectRatio(videoAspect)
         )
-        // 点按暂停/继续
+        // 点按暂停/继续，上滑下一集、下滑上一集（cheng 2026-12-28）
         Box(
-            Modifier.fillMaxSize().clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                if (player.isPlaying) { player.pause(); playing = false }
-                else { player.play(); playing = true }
+            Modifier.fillMaxSize().pointerInput(ep.id) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var dy = 0f
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        dy = ch.position.y - down.position.y
+                    }
+                    val eps = NativeDramaStore.episodes
+                    when {
+                        dy < -120f -> eps.firstOrNull { it.number == ep.number + 1 }
+                            ?.let { NativeDramaEngine.play(ctx, item, it) }
+                        dy > 120f -> eps.firstOrNull { it.number == ep.number - 1 }
+                            ?.let { NativeDramaEngine.play(ctx, item, it) }
+                        else -> {
+                            if (player.isPlaying) {
+                                player.pause(); playing = false
+                            } else {
+                                player.play(); playing = true
+                            }
+                        }
+                    }
+                }
             }
         )
         if (!playing && !st.playLoading) {

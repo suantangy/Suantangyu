@@ -199,7 +199,7 @@ private val CssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 private const val DETAIL_HEART_PATH =
     "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"
 
-private fun satBrightMatrix(s: Float, b: Float): ColorMatrix {
+internal fun satBrightMatrix(s: Float, b: Float): ColorMatrix {
     val r0 = (0.213f + 0.787f * s) * b
     val r1 = (0.715f - 0.715f * s) * b
     val r2 = (0.072f - 0.072f * s) * b
@@ -264,7 +264,7 @@ private fun Modifier.detailColorShadow(
 }
 
 @Composable
-private fun DetailHeart(size: androidx.compose.ui.unit.Dp, color: Color, filled: Boolean, strokeW: Float) {
+internal fun DetailHeart(size: androidx.compose.ui.unit.Dp, color: Color, filled: Boolean, strokeW: Float) {
     Canvas(Modifier.size(size).likeFxAnchor()) {
         val path = PathParser().parsePathString(DETAIL_HEART_PATH).toPath()
         val k = size.toPx() / 24f
@@ -285,7 +285,7 @@ private fun DetailHeart(size: androidx.compose.ui.unit.Dp, color: Color, filled:
 }
 
 @Composable
-private fun DetailPlayIcon(size: androidx.compose.ui.unit.Dp, color: Color) {
+internal fun DetailPlayIcon(size: androidx.compose.ui.unit.Dp, color: Color) {
     Canvas(Modifier.size(size)) {
         val path = PathParser().parsePathString("M8 5v14l11-7z").toPath()
         val k = size.toPx() / 24f

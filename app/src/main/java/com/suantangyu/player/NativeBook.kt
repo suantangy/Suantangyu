@@ -11,6 +11,16 @@ package com.suantangyu.player
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -714,170 +724,326 @@ private fun BookDetail(
     val shown = if (st.reversed) st.chapters.reversed() else st.chapters
     val listState = rememberLazyListState()
     DockCollapseWatcher(listState) { NativeDockStore.page == "book" }
-    // 进详情定位到正在听/书架记的那集
+    // 进详情定位到正在听/书架记的那集（hero+章节头两项在前）
     LaunchedEffect(st.chapters, st.reversed) {
         if (st.chapters.isEmpty()) return@LaunchedEffect
         val target = playingIdx ?: shelf?.chapterIdx ?: return@LaunchedEffect
         val pos = shown.indexOfFirst { it.idx == target }
-        if (pos > 2) listState.scrollToItem(pos + 1)
+        if (pos > 2) listState.scrollToItem(pos + 2)
     }
-    Column(Modifier.fillMaxSize()) {
-        Spacer(Modifier.height(topInset))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "‹ 返回", color = accent, fontSize = 16.sp,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { NativeBookEngine.closeDetail() }
-                    .padding(horizontal = 6.dp, vertical = 4.dp)
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                if (st.reversed) "倒序" else "正序", color = pal.label2, fontSize = 14.sp,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { st.reversed = !st.reversed }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-        }
-        LazyColumn(
-            Modifier.weight(1f),
-            state = listState,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 150.dp)
-        ) {
-            item {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    BookCover(book.cover, 84.dp, pal)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            book.title, color = pal.label, fontSize = 18.sp,
-                            fontWeight = FontWeight(600), maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
+    Box(Modifier.fillMaxSize().background(Color(0xFF0C0C0E))) {
+        // 模糊墙：照音乐详情页（封面放大模糊＋压暗）
+        val wallBmp = CoverBitmap(book.cover, full = true)
+        if (wallBmp != null && android.os.Build.VERSION.SDK_INT >= 31) {
+            Box(Modifier.fillMaxSize().clipToBounds()) {
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = 1.44f
+                        scaleY = 1.32f
+                        renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                            112f, 112f, TileMode.Clamp
                         )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            listOf(
-                                book.teller,
-                                if (book.count > 0) "${book.count}集" else ""
-                            ).filter { it.isNotEmpty() }.joinToString(" · "),
-                            color = pal.label3, fontSize = 13.sp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row {
-                            if (shelf != null) {
-                                Box(
-                                    Modifier.clip(RoundedCornerShape(16.dp))
-                                        .background(accent)
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) {
-                                            if (st.chapters.isNotEmpty()) {
-                                                NativeBookEngine.play(
-                                                    book, st.chapters,
-                                                    shelf.chapterIdx, shelf.posMs
-                                                )
-                                            }
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 7.dp)
-                                ) {
-                                    Text(
-                                        "续播第${shelf.chapterIdx}集",
-                                        color = Color.White, fontSize = 14.sp,
-                                        fontWeight = FontWeight(600)
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            val fav = st.isFav(book.id)
-                            Box(
-                                Modifier.clip(RoundedCornerShape(16.dp))
-                                    .background(if (fav) accent else pal.fill)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) { st.toggleFav(book) }
-                                    .padding(horizontal = 16.dp, vertical = 7.dp)
-                            ) {
-                                Text(
-                                    if (fav) "已收藏" else "收藏",
-                                    color = if (fav) Color.White else pal.label2,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight(600)
-                                )
-                            }
-                        }
                     }
-                }
-                if (book.desc.isNotEmpty()) {
-                    Text(
-                        book.desc, color = pal.label2, fontSize = 14.sp,
-                        maxLines = 6, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    Image(
+                        bitmap = wallBmp.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        alignment = BiasAlignment(0f, -0.44f),
+                        colorFilter = ColorFilter.colorMatrix(
+                            satBrightMatrix(1.45f, 0.58f)
+                        )
                     )
                 }
-                Spacer(Modifier.height(8.dp))
             }
-            when {
-                st.detailLoading -> item {
-                    Box(
-                        Modifier.fillMaxWidth().padding(top = 40.dp),
-                        contentAlignment = Alignment.Center
-                    ) { CircularProgressIndicator(color = accent) }
-                }
-                st.detailErr.isNotEmpty() -> item {
-                    Text(
-                        st.detailErr, color = pal.label2, fontSize = 15.sp,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 30.dp)
-                    )
-                }
-                else -> items(shown, key = { it.idx }) { ch ->
-                    val isPlaying = playingIdx == ch.idx
-                    val isShelf = shelf?.chapterIdx == ch.idx
+        }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
+        Column(Modifier.fillMaxSize()) {
+            Spacer(Modifier.height(topInset))
+            LazyColumn(
+                Modifier.weight(1f),
+                state = listState,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 150.dp)
+            ) {
+                item(key = "hero") { BookHero(book, shelf, accent) }
+                item(key = "chHead") {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isPlaying) pal.fill else pal.card)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                NativeBookEngine.play(
-                                    book, st.chapters, ch.idx,
-                                    if (isShelf) shelf?.posMs ?: 0L else 0L
-                                )
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "${ch.idx}", color = pal.label3, fontSize = 13.sp,
-                            modifier = Modifier.width(44.dp)
+                            if (book.count > 0) "共${book.count}集" else "章节",
+                            color = Color.White.copy(alpha = 0.45f), fontSize = 13.sp
                         )
+                        Spacer(Modifier.weight(1f))
                         Text(
-                            ch.title.ifEmpty { "第${ch.idx}集" },
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = if (isPlaying) accent else pal.label,
-                            fontSize = 15.sp,
-                            fontWeight = if (isPlaying) FontWeight(600) else FontWeight.Normal,
-                            modifier = Modifier.weight(1f)
+                            if (st.reversed) "倒序" else "正序",
+                            color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { st.reversed = !st.reversed }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         )
-                        if (isPlaying) {
-                            Text("在听", color = accent, fontSize = 12.sp)
+                    }
+                }
+                when {
+                    st.detailLoading -> item {
+                        Box(
+                            Modifier.fillMaxWidth().padding(top = 40.dp),
+                            contentAlignment = Alignment.Center
+                        ) { CircularProgressIndicator(color = accent) }
+                    }
+                    st.detailErr.isNotEmpty() -> item {
+                        Text(
+                            st.detailErr,
+                            color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 30.dp)
+                        )
+                    }
+                    else -> items(shown, key = { it.idx }) { ch ->
+                        val isPlaying = playingIdx == ch.idx
+                        val isShelf = shelf?.chapterIdx == ch.idx
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        NativeBookEngine.play(
+                                            book, st.chapters, ch.idx,
+                                            if (isShelf) shelf?.posMs ?: 0L else 0L
+                                        )
+                                    }
+                                    .padding(vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "${ch.idx}",
+                                    color = Color.White.copy(alpha = 0.45f),
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.width(44.dp)
+                                )
+                                Text(
+                                    ch.title.ifEmpty { "第${ch.idx}集" },
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = if (isPlaying) accent
+                                    else Color.White.copy(alpha = 0.92f),
+                                    fontSize = 15.sp,
+                                    fontWeight = if (isPlaying) FontWeight(600)
+                                    else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (isPlaying) {
+                                    Text("在听", color = accent, fontSize = 12.sp)
+                                }
+                            }
+                            Box(
+                                Modifier.fillMaxWidth().height(1.dp)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                            )
                         }
                     }
-                    Spacer(Modifier.height(6.dp))
                 }
+            }
+        }
+    }
+}
+
+/** 听书详情 hero：照音乐详情页——整幅封面渐隐进模糊墙，书名/演播/简介居中，
+ *  红心收藏＋续播胶囊同排 */
+@Composable
+private fun BookHero(book: BookItem, shelf: ShelfEntry?, accent: Color) {
+    val st = NativeBookStore
+    val heroH = 460.dp
+    Box(Modifier.fillMaxWidth().height(heroH).clipToBounds()) {
+        val bmp = CoverBitmap(book.cover, full = true)
+        if (bmp != null) {
+            // 封面渐隐：分带 alpha 直画，参数与音乐详情页一致
+            Canvas(Modifier.fillMaxSize()) {
+                val iw = bmp.width.toFloat()
+                val ih = bmp.height.toFloat()
+                val w = size.width
+                val h = size.height
+                val s0 = maxOf(w / iw, h / ih)
+                var dw = iw * s0
+                var dh = ih * s0
+                var ox = (w - dw) * 0.5f
+                var oy = (h - dh) * 0.28f
+                val cx = w * 0.5f
+                val cy = h * 0.28f
+                ox = cx + (ox - cx) * 1.02f
+                oy = cy + (oy - cy) * 1.02f
+                dw *= 1.02f
+                dh *= 1.02f
+                val img = bmp.asImageBitmap()
+                val cf = ColorFilter.colorMatrix(satBrightMatrix(1.04f, 0.94f))
+                fun drawSlice(top: Float, bottom: Float, a: Float) {
+                    if (a <= 0.001f) return
+                    clipRect(0f, top, w, bottom) {
+                        drawImage(
+                            image = img,
+                            srcOffset = androidx.compose.ui.unit.IntOffset(0, 0),
+                            srcSize = androidx.compose.ui.unit.IntSize(bmp.width, bmp.height),
+                            dstOffset = androidx.compose.ui.unit.IntOffset(ox.toInt(), oy.toInt()),
+                            dstSize = androidx.compose.ui.unit.IntSize(dw.toInt(), dh.toInt()),
+                            alpha = a,
+                            colorFilter = cf,
+                            filterQuality = FilterQuality.High
+                        )
+                    }
+                }
+                drawSlice(0f, h * 0.42f, 1f)
+                val stops = listOf(
+                    0.42f to 1f, 0.62f to 0.78f, 0.80f to 0.35f,
+                    0.92f to 0.08f, 1f to 0f
+                )
+                fun maskAt(f: Float): Float {
+                    for (i in 0 until stops.size - 1) {
+                        val (x0, a0) = stops[i]
+                        val (x1, a1) = stops[i + 1]
+                        if (f <= x1) return a0 + (a1 - a0) * (f - x0) / (x1 - x0)
+                    }
+                    return 0f
+                }
+                val bands = 288
+                for (i in 0 until bands) {
+                    val f0 = 0.42f + 0.58f * i / bands
+                    val f1 = 0.42f + 0.58f * (i + 1) / bands
+                    drawSlice(h * f0, h * f1, maskAt((f0 + f1) / 2f))
+                }
+            }
+        }
+        // 顶部压暗渐变＋底部标题区压暗，与音乐详情页一致
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0f to Color.Black.copy(alpha = 0.36f),
+                        0.16f to Color.Black.copy(alpha = 0.08f),
+                        0.36f to Color.Transparent
+                    )
+                )
+            )
+        )
+        Box(
+            Modifier.fillMaxWidth().height(heroH * 0.48f)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to Color.Transparent,
+                            0.48f to Color.Black.copy(alpha = 0.28f),
+                            0.78f to Color.Black.copy(alpha = 0.22f),
+                            1f to Color.Transparent
+                        )
+                    )
+                )
+        )
+        Text(
+            "‹ 返回", color = Color.White, fontSize = 16.sp,
+            modifier = Modifier.align(Alignment.TopStart)
+                .padding(start = 14.dp, top = 6.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { NativeBookEngine.closeDetail() }
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+        )
+        Column(
+            Modifier.fillMaxSize()
+                .padding(start = 20.dp, end = 20.dp, bottom = 22.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Bottom,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                book.title, color = Color.White, fontSize = 22.sp,
+                fontWeight = FontWeight(700), maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            val sub = listOf(
+                if (book.teller.isNotEmpty()) "${book.teller} 演播" else "",
+                if (book.count > 0) "${book.count}集" else ""
+            ).filter { it.isNotEmpty() }.joinToString(" · ")
+            if (sub.isNotEmpty()) {
+                Text(
+                    sub, color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp).fillMaxWidth()
+                )
+            }
+            val desc = listOf(book.author, book.desc)
+                .filter { it.isNotEmpty() }.joinToString(" · ")
+            if (desc.isNotEmpty()) {
+                Text(
+                    desc, color = Color.White.copy(alpha = 0.52f), fontSize = 12.sp,
+                    lineHeight = 18.sp, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp).fillMaxWidth(0.92f)
+                )
+            }
+            Row(
+                Modifier.padding(top = 18.dp),
+                horizontalArrangement =
+                    androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val fav = st.isFav(book.id)
+                Box(
+                    Modifier.size(40.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { st.toggleFav(book) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    DetailHeart(
+                        22.dp,
+                        if (fav) Color(0xFFFA2D48) else Color.White,
+                        filled = fav, strokeW = 2f
+                    )
+                }
+                Box(
+                    Modifier.widthIn(min = 260.dp).height(46.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(accent)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            if (st.chapters.isNotEmpty()) {
+                                if (shelf != null) NativeBookEngine.play(
+                                    book, st.chapters, shelf.chapterIdx, shelf.posMs
+                                ) else NativeBookEngine.play(
+                                    book, st.chapters, st.chapters.first().idx, 0L
+                                )
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        horizontalArrangement =
+                            androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        DetailPlayIcon(14.dp, Color.White)
+                        Text(
+                            if (shelf != null) "续播第${shelf.chapterIdx}集" else "开始收听",
+                            color = Color.White, fontSize = 15.sp,
+                            fontWeight = FontWeight(600)
+                        )
+                    }
+                }
+                Spacer(Modifier.width(40.dp))
             }
         }
     }

@@ -207,7 +207,19 @@ object NativeDramaEngine {
         scope.launch {
             try {
                 val c = client(ctx)
-                val page = if (q.isNotEmpty()) c.search(q) else c.discover()
+                val page = when {
+                    q.isNotEmpty() -> c.search(q)
+                    section.contains(":") -> {
+                        val (k, v) = section.split(":", limit = 2)
+                        val fp = c.shortFilter(
+                            dev.openhongguo.ShortFilterQuery(
+                                selections = mapOf(k to listOf(v))
+                            )
+                        )
+                        dev.openhongguo.Page(fp.items, fp.cursor, fp.hasMore)
+                    }
+                    else -> c.discover()
+                }
                 withContext(Dispatchers.Main) {
                     if (gen != loadGen) return@withContext
                     st.loading = false
@@ -235,10 +247,21 @@ object NativeDramaEngine {
         scope.launch {
             try {
                 val c = client(ctx)
-                val page = if (q.isNotEmpty()) {
-                    c.search(q, dev.openhongguo.SearchOptions(cursor = st.cursor))
-                } else {
-                    c.discover(dev.openhongguo.DiscoverOptions(cursor = st.cursor))
+                val section = st.section
+                val page = when {
+                    q.isNotEmpty() ->
+                        c.search(q, dev.openhongguo.SearchOptions(cursor = st.cursor))
+                    section.contains(":") -> {
+                        val (k, v) = section.split(":", limit = 2)
+                        val fp = c.shortFilter(
+                            dev.openhongguo.ShortFilterQuery(
+                                selections = mapOf(k to listOf(v)),
+                                cursor = st.cursor
+                            )
+                        )
+                        dev.openhongguo.Page(fp.items, fp.cursor, fp.hasMore)
+                    }
+                    else -> c.discover(dev.openhongguo.DiscoverOptions(cursor = st.cursor))
                 }
                 withContext(Dispatchers.Main) {
                     if (gen != loadGen) return@withContext
@@ -650,90 +673,128 @@ fun NativeDramaRoot() {
     val topInset = if (NativeHomeStore.rectTopPx > 0) {
         with(density) { NativeHomeStore.rectTopPx.toDp() }
     } else 51.dp
-    Column(Modifier.fillMaxSize().background(pal.bg)) {
-        Spacer(Modifier.height(topInset))
-        // 搜索框
-        Box(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(12.dp)).background(pal.fill)
-                .padding(horizontal = 14.dp, vertical = 11.dp)
-        ) {
-            if (st.query.isEmpty()) Text("搜短剧", color = pal.label3, fontSize = 15.sp)
-            BasicTextField(
-                value = st.query,
-                onValueChange = { st.query = it },
-                singleLine = true,
-                textStyle = TextStyle(color = pal.label, fontSize = 15.sp),
-                cursorBrush = SolidColor(accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(
-                    onSearch = { NativeDramaEngine.loadFirst(ctx) }
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(
-            Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState())
-        ) {
-            for ((id, name) in listOf("recent" to "最近", "fav" to "收藏", "hot" to "推荐")) {
-                val on = st.section == id && st.query.isEmpty()
+    val shown: List<DramaItem> = when {
+        st.query.isNotEmpty() -> st.items
+        st.section == "recent" -> st.recent.map { it.item }
+        st.section == "fav" -> st.favs
+        else -> st.items
+    }
+    // 搜索框和分类跟内容一起滚（照听书，cheng 2026-12-28）
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(3),
+        modifier = Modifier.fillMaxSize().background(pal.bg),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = 16.dp, end = 16.dp, top = topInset, bottom = 150.dp
+        ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item(key = "head", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(3) }) {
+            Column {
                 Box(
-                    Modifier.clip(RoundedCornerShape(16.dp))
-                        .background(if (on) accent else pal.fill)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            st.section = id; st.query = ""
-                            NativeDramaEngine.loadFirst(ctx)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 7.dp)
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp)).background(pal.fill)
+                        .padding(horizontal = 14.dp, vertical = 11.dp)
                 ) {
-                    Text(
-                        name, fontSize = 14.sp,
-                        color = if (on) Color.White else pal.label2,
-                        fontWeight = if (on) FontWeight(600) else FontWeight.Normal
+                    if (st.query.isEmpty()) Text("搜短剧", color = pal.label3, fontSize = 15.sp)
+                    BasicTextField(
+                        value = st.query,
+                        onValueChange = { st.query = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = pal.label, fontSize = 15.sp),
+                        cursorBrush = SolidColor(accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = { NativeDramaEngine.loadFirst(ctx) }
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    val cats = listOf(
+                        "recent" to "最近", "fav" to "收藏", "hot" to "推荐",
+                        "genre:short_play" to "真人剧",
+                        "genre:comic_series" to "漫剧",
+                        "genre:ai_series" to "AI剧",
+                        "category_dim_theme:cate_5000" to "爱情",
+                        "category_dim_theme:cate_5007" to "古装",
+                        "category_dim_theme:cate_5008" to "玄幻",
+                        "category_dim_theme:cate_5022" to "都市",
+                        "category_dim_theme:cate_5004" to "悬疑",
+                        "category_dim_theme:cate_5024" to "喜剧",
+                        "category_dim_theme:cate_5025" to "科幻",
+                        "category_dim_theme:cate_5001" to "家庭",
+                        "category_dim_theme:cate_5031" to "反转",
+                        "category_dim_theme:cate_9165" to "动作",
+                        "category_dim_theme:cate_5006" to "志怪",
+                        "category_dim_theme:cate_5021" to "年代",
+                        "category_dim_theme:cate_5023" to "青春",
+                        "category_dim_theme:cate_5132" to "惊悚"
+                    )
+                    for ((id, name) in cats) {
+                        val on = st.section == id && st.query.isEmpty()
+                        Box(
+                            Modifier.clip(RoundedCornerShape(16.dp))
+                                .background(if (on) accent else pal.fill)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    st.section = id; st.query = ""
+                                    NativeDramaEngine.loadFirst(ctx)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                name, fontSize = 14.sp,
+                                color = if (on) Color.White else pal.label2,
+                                fontWeight = if (on) FontWeight(600) else FontWeight.Normal
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        val shown: List<DramaItem> = when {
-            st.query.isNotEmpty() -> st.items
-            st.section == "recent" -> st.recent.map { it.item }
-            st.section == "fav" -> st.favs
-            else -> st.items
         }
         when {
-            st.loading && shown.isEmpty() -> Box(
-                Modifier.fillMaxSize(), contentAlignment = Alignment.Center
-            ) { CircularProgressIndicator(color = accent) }
-            st.err.isNotEmpty() && shown.isEmpty() -> Box(
-                Modifier.fillMaxSize(), contentAlignment = Alignment.Center
-            ) { Text(st.err, color = pal.label2, fontSize = 15.sp) }
-            shown.isEmpty() -> Box(
-                Modifier.fillMaxSize(), contentAlignment = Alignment.Center
+            st.loading && shown.isEmpty() -> item(
+                key = "load",
+                span = { androidx.compose.foundation.lazy.grid.GridItemSpan(3) }
             ) {
-                Text(
-                    when (st.section) {
-                        "recent" -> "还没有看过的剧"
-                        "fav" -> "还没有收藏的剧，点开一部在详情页收藏"
-                        else -> "暂无短剧"
-                    },
-                    color = pal.label2, fontSize = 15.sp
-                )
+                Box(
+                    Modifier.fillMaxWidth().padding(top = 60.dp),
+                    contentAlignment = Alignment.Center
+                ) { CircularProgressIndicator(color = accent) }
             }
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 16.dp, end = 16.dp, bottom = 150.dp
-                ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+            st.err.isNotEmpty() && shown.isEmpty() -> item(
+                key = "err",
+                span = { androidx.compose.foundation.lazy.grid.GridItemSpan(3) }
             ) {
+                Box(
+                    Modifier.fillMaxWidth().padding(top = 60.dp),
+                    contentAlignment = Alignment.Center
+                ) { Text(st.err, color = pal.label2, fontSize = 15.sp) }
+            }
+            shown.isEmpty() -> item(
+                key = "empty",
+                span = { androidx.compose.foundation.lazy.grid.GridItemSpan(3) }
+            ) {
+                Box(
+                    Modifier.fillMaxWidth().padding(top = 60.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        when (st.section) {
+                            "recent" -> "还没有看过的剧"
+                            "fav" -> "还没有收藏的剧，点开一部在详情页收藏"
+                            else -> "暂无短剧"
+                        },
+                        color = pal.label2, fontSize = 15.sp
+                    )
+                }
+            }
+            else -> {
                 items(shown, key = { it.id }) { item ->
                     Column(
                         Modifier.clickable(
@@ -762,18 +823,17 @@ fun NativeDramaRoot() {
                         )
                     }
                 }
-                if (st.hasMore && st.query.isEmpty() && st.section == "hot" ||
-                    st.hasMore && st.query.isNotEmpty()
-                ) {
-                    item(key = "more") {
-                        LaunchedEffect(Unit) { NativeDramaEngine.loadMore(ctx) }
-                        Box(
-                            Modifier.fillMaxWidth().height(60.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (st.loading) CircularProgressIndicator(
-                                color = accent, modifier = Modifier.size(22.dp)
-                            )
+                if (st.hasMore && st.section != "recent" && st.section != "fav") {
+                    item(
+                        key = "more",
+                        span = { androidx.compose.foundation.lazy.grid.GridItemSpan(3) }
+                    ) {
+                        LaunchedEffect(shown.size) { NativeDramaEngine.loadMore(ctx) }
+                        if (st.loading) {
+                            Box(
+                                Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                contentAlignment = Alignment.Center
+                            ) { CircularProgressIndicator(color = accent) }
                         }
                     }
                 }
@@ -995,6 +1055,7 @@ fun NativeDramaPlayRoot() {
     val ctx = LocalContext.current
     val accent = NativeDockStore.accent
     var playing by remember { mutableStateOf(true) }
+    var videoAspect by remember { mutableStateOf(9f / 16f) }
     var posMs by remember { mutableStateOf(0L) }
     var durMs by remember { mutableStateOf(0L) }
     val player = remember {
@@ -1015,6 +1076,11 @@ fun NativeDramaPlayRoot() {
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                if (videoSize.height > 0) {
+                    videoAspect = videoSize.width.toFloat() / videoSize.height
+                }
+            }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) {
                     val eps = NativeDramaStore.episodes
@@ -1053,7 +1119,9 @@ fun NativeDramaPlayRoot() {
                     }
                 }
             },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.align(Alignment.Center)
+                .fillMaxWidth()
+                .aspectRatio(videoAspect)
         )
         // 点按暂停/继续
         Box(

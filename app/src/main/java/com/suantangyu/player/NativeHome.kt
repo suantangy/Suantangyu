@@ -744,12 +744,9 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                        listOf("channel" to "频道", "playlist" to "歌单").forEachIndexed { ti, (tk, tn) ->
-                        if (ti > 0) Spacer(Modifier.width(14.dp))
                         androidx.compose.material3.Text(
-                            tn,
-                            color = if (st.chView == tk) pal.label else pal.label3, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                            if (st.chView == "playlist") "热门歌单" else "频道",
+                            color = pal.label, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.66).sp, lineHeight = 29.14.sp,
                             style = androidx.compose.ui.text.TextStyle(
                                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
@@ -757,12 +754,12 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                                     alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
                                     trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both
                                 )
-                            ),
-                            modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { st.chView = tk }
+                            )
                         )
-                        }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                        ) {
                             androidx.compose.material3.Text(
                                 "换一批", color = NativeDockStore.accent, fontSize = 17.sp, letterSpacing = (-0.17).sp,
                                 fontWeight = FontWeight(600),
@@ -775,6 +772,16 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                                     ) { onAction("chRefresh", "") }
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             )
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0x1F787880))
+                                    .padding(2.dp),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
+                            ) {
+                                ChTab("频道", st.chView == "channel", pal) { st.chView = "channel" }
+                                ChTab("歌单", st.chView == "playlist", pal) { st.chView = "playlist" }
+                            }
                         }
                     }
                 }

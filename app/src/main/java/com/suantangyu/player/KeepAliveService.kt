@@ -1902,7 +1902,8 @@ class KeepAliveService : Service() {
         NativeBookStore.noteProgress(
             BookItem(
                 sj.optString("book_id"), sj.optString("name"),
-                sj.optString("teller"), "", sj.optString("cover")
+                sj.optString("teller"), "", sj.optString("cover"),
+                sj.optInt("book_count")
             ),
             sj.optInt("chapter_idx", 1), sj.optString("chapter_title"), pos
         )

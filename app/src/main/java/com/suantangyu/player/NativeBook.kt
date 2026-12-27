@@ -149,11 +149,21 @@ object NativeBookStore {
         val now = System.currentTimeMillis()
         val cur = shelfOf(book.id)
         val entry = if (cur != null) {
+            if (book.count > 0 || book.teller.isNotEmpty()) {
+                // 补全旧书架条目的演播/集数（播放页收藏靠它）
+                val merged = cur.book.copy(
+                    teller = cur.book.teller.ifEmpty { book.teller },
+                    cover = cur.book.cover.ifEmpty { book.cover },
+                    count = if (cur.book.count > 0) cur.book.count else book.count
+                )
+                ShelfEntry(merged, idx, ctitle.ifEmpty { cur.chapterTitle }, posMs, now)
+            } else {
             cur.chapterIdx = idx
             if (ctitle.isNotEmpty()) cur.chapterTitle = ctitle
             cur.posMs = posMs
             cur.updatedAt = now
             cur
+            }
         } else ShelfEntry(book, idx, ctitle, posMs, now)
         shelf = (listOf(entry) + shelf.filterNot { it.book.id == book.id }).take(100)
         saveShelf()
@@ -174,8 +184,20 @@ object NativeBookStore {
     fun isFav(bookId: String): Boolean = favs.any { it.id == bookId }
 
     fun toggleFav(book: BookItem) {
+        // 播放页收藏手里只有书名封面：从最近/详情/列表里补演播集数
+        val full = if (book.teller.isNotEmpty() && book.count > 0) book else {
+            val known = shelfOf(book.id)?.book
+                ?: detail?.takeIf { it.id == book.id }
+                ?: books.firstOrNull { it.id == book.id }
+            if (known != null) book.copy(
+                teller = book.teller.ifEmpty { known.teller },
+                author = book.author.ifEmpty { known.author },
+                cover = book.cover.ifEmpty { known.cover },
+                count = if (book.count > 0) book.count else known.count
+            ) else book
+        }
         favs = if (isFav(book.id)) favs.filterNot { it.id == book.id }
-        else listOf(book) + favs
+        else listOf(full) + favs
         val a = JSONArray(); for (b in favs) a.put(b.toJson())
         NativeStorage.set("aq_book_favs", a.toString())
     }
@@ -363,7 +385,7 @@ object NativeBookEngine {
         .put("book_id", book.id)
         .put("chapter_idx", ch.idx)
         .put("chapter_title", ch.title)
-        .put("teller", book.teller)
+        .put("teller", book.teller).put("book_count", book.count)
 
     /**
      * 点集/续播：队列=章节窗口（点集前后共 220 集，防两千集快照
@@ -691,6 +713,7 @@ private fun BookDetail(
     }
     val shown = if (st.reversed) st.chapters.reversed() else st.chapters
     val listState = rememberLazyListState()
+    DockCollapseWatcher(listState) { NativeDockStore.page == "book" }
     // 进详情定位到正在听/书架记的那集
     LaunchedEffect(st.chapters, st.reversed) {
         if (st.chapters.isEmpty()) return@LaunchedEffect

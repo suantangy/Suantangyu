@@ -1093,7 +1093,7 @@ fun NativeSetRoot(onAction: (String, String, String) -> Unit) {
                                 SetAiRow(
                                     "听书",
                                     if (NativeBookStore.tabOn) "开" else "关",
-                                    4f, 14f, pal
+                                    4f, 4f, pal
                                 ) {
                                     NativeBookStore.tabOn = !NativeBookStore.tabOn
                                     NativeStorage.set(

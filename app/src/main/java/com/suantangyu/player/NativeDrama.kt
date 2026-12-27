@@ -230,6 +230,7 @@ object NativeDramaEngine {
                     if (gen != loadGen) return@withContext
                     st.loading = false
                     st.items = page.items.map(DramaItem::of).distinctBy { it.id }
+                    fillCovers(c, st.items)
                     st.cursor = page.cursor
                     st.hasMore = page.hasMore
                     st.loadedOnce = true
@@ -319,6 +320,7 @@ object NativeDramaEngine {
                     val seen = st.items.map { it.id }.toSet()
                     st.items = st.items + page.items.map(DramaItem::of)
                         .filterNot { it.id in seen }
+                    fillCovers(c, st.items)
                     st.cursor = page.cursor
                     st.hasMore = page.hasMore
                 }

@@ -163,7 +163,8 @@ fun ShellRoot(
                 NativeDockStore.page == "lib" || NativeDockStore.page == "set" ||
                 NativeDockStore.page == "create" ||
                 NativeDockStore.page == "radio" ||
-                NativeDockStore.page == "book")
+                NativeDockStore.page == "book" ||
+                NativeDockStore.page == "drama")
         ) {
             HomePlatMenu(
                 onSelect = onPlatMenuSelect,

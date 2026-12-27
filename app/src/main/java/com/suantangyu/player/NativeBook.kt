@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
@@ -978,7 +979,7 @@ fun NativeBookDetailRoot() {
     }
             // grab 横线：36×5 白 28%，随滚动上移（照音乐详情页）
             val safeTop = WindowInsets.statusBars
-                .let { with(density) { it.getTop(density).toDp() } }
+                .asPaddingValues().calculateTopPadding()
             val scrollOff = if (listState.firstVisibleItemIndex == 0) {
                 with(density) { listState.firstVisibleItemScrollOffset.toDp() }
             } else 400.dp

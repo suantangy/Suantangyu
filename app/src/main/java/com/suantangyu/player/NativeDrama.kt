@@ -244,6 +244,30 @@ object NativeDramaEngine {
         }
     }
 
+    /** 搜索结果不带封面，批量补拉 */
+    private fun fillCovers(c: OpenhongguoClient, list: List<DramaItem>) {
+        val missing = list.filter { it.cover.isEmpty() }
+        if (missing.isEmpty()) return
+        scope.launch {
+            try {
+                val batch = c.getSeriesBatch(missing.map { it.id })
+                val covers = batch.mapNotNull { b ->
+                    val cov = b.series?.coverUrl ?: ""
+                    if (cov.isNotEmpty()) b.series!!.id to cov else null
+                }.toMap()
+                if (covers.isEmpty()) return@launch
+                withContext(Dispatchers.Main) {
+                    NativeDramaStore.items = NativeDramaStore.items.map {
+                        if (it.cover.isEmpty() && covers[it.id] != null) {
+                            it.copy(cover = covers[it.id]!!)
+                        } else it
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun loadMore(ctx: Context) {
         val st = NativeDramaStore
         if (st.loading || !st.hasMore || st.cursor.isEmpty()) return

@@ -1910,7 +1910,7 @@ fun HomeHeaderNative() {
                 )
             )
         }
-        if (st.platRectW > 0) {
+        if (st.platRectW > 0 && NativeDockStore.page != "drama") {
             HomePlatCapsule(st, pal, density)
         }
         }

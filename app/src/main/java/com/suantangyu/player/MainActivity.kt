@@ -143,6 +143,11 @@ class MainActivity : AppCompatActivity() {
         // 3.108.1：音源播种/校正/迁移与酸汤鱼脚本拉新（原数据页开机活）
         try { NativeSources.bootstrap() } catch (_: Exception) {}
         try { NativeDockSync.apply() } catch (_: Exception) {}
+        // 电台/听书启动后台预加载：等主页先出来，2.5 秒后空闲拉
+        uiHandler.postDelayed({
+            try { NativeRadioEngine.preload() } catch (_: Exception) {}
+            try { NativeBookEngine.preload() } catch (_: Exception) {}
+        }, 2500)
         // 3.106.0：资料库归原生引擎，开机先推一份
         try { NativeLibEngine.push() } catch (_: Exception) {}
         // 3.107.0：设置归原生引擎，开机先推一份

@@ -262,6 +262,12 @@ object NativeRadioEngine {
 
     private var loadGen = 0
 
+    /** 启动后台预加载（cheng 2026-12-27） */
+    fun preload() {
+        val st = NativeRadioStore
+        if (st.tabOn && !st.loadedOnce) load()
+    }
+
     fun load() {
         val st = NativeRadioStore
         val gen = ++loadGen

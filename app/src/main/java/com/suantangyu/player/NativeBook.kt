@@ -276,6 +276,12 @@ object NativeBookEngine {
 
     private var loadGen = 0
 
+    /** 启动后台预加载（cheng 2026-12-27）：主页出来后空闲拉，点进去现成 */
+    fun preload() {
+        val st = NativeBookStore
+        if (st.tabOn && !st.loadedOnce) loadFirst()
+    }
+
     fun loadFirst() {
         val st = NativeBookStore
         val gen = ++loadGen
@@ -288,7 +294,8 @@ object NativeBookEngine {
             return
         }
         io.execute {
-            if (st.cats.size <= 3) loadCats()
+            // 分类与书单并行拉（cheng 2026-12-27：第一次加载慢）
+            if (st.cats.size <= 3) io.execute { loadCats() }
             val list = fetchPage(q, section, 1)
             post {
                 if (gen != loadGen) return@post
@@ -780,13 +787,7 @@ fun NativeBookDetailRoot() {
             }
         }
     }
-    // 进详情定位到正在听/书架记的那集（hero+章节头两项在前）
-    LaunchedEffect(st.chapters, st.reversed) {
-        if (st.chapters.isEmpty()) return@LaunchedEffect
-        val target = playingIdx ?: shelf?.chapterIdx ?: return@LaunchedEffect
-        val pos = shownCh.indexOfFirst { it.idx == target }
-        if (pos > 2) listState.scrollToItem(pos + 2)
-    }
+    // 详情打开停在顶部（cheng 2026-12-27：不跳上次那集，续播走按钮）
     if (!shown) return
     BoxWithConstraints(
         Modifier.fillMaxSize().graphicsLayer { alpha = ratioA.value }
@@ -965,6 +966,12 @@ fun NativeBookDetailRoot() {
                                 )
                                 if (isPlaying) {
                                     Text("在听", color = accent, fontSize = 12.sp)
+                                } else if (isShelf) {
+                                    Text(
+                                        "上次",
+                                        color = Color.White.copy(alpha = 0.45f),
+                                        fontSize = 12.sp
+                                    )
                                 }
                             }
                             Box(

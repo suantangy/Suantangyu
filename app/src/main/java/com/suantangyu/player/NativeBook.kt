@@ -604,7 +604,13 @@ private fun BookHome(pal: BookPal, accent: Color, topInset: androidx.compose.ui.
                     }
                     BasicTextField(
                         value = st.query,
-                        onValueChange = { st.query = it },
+                        onValueChange = {
+                            val was = st.query
+                            st.query = it
+                            if (it.isEmpty() && was.isNotEmpty()) {
+                                NativeBookEngine.loadFirst()
+                            }
+                        },
                         singleLine = true,
                         textStyle = TextStyle(color = pal.label, fontSize = 15.sp),
                         cursorBrush = SolidColor(accent),
@@ -614,8 +620,21 @@ private fun BookHome(pal: BookPal, accent: Color, topInset: androidx.compose.ui.
                         keyboardActions = androidx.compose.foundation.text.KeyboardActions(
                             onSearch = { NativeBookEngine.loadFirst() }
                         ),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().padding(end = 28.dp)
                     )
+                    if (st.query.isNotEmpty()) {
+                        Box(
+                            Modifier.align(Alignment.CenterEnd)
+                                .size(28.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { st.query = ""; NativeBookEngine.loadFirst() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("×", color = pal.label3, fontSize = 18.sp)
+                        }
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(

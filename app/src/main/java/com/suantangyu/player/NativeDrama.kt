@@ -754,7 +754,13 @@ fun NativeDramaRoot() {
                     if (st.query.isEmpty()) Text("搜短剧", color = pal.label3, fontSize = 15.sp)
                     BasicTextField(
                         value = st.query,
-                        onValueChange = { st.query = it },
+                        onValueChange = {
+                            val was = st.query
+                            st.query = it
+                            if (it.isEmpty() && was.isNotEmpty()) {
+                                NativeDramaEngine.loadFirst(ctx)
+                            }
+                        },
                         singleLine = true,
                         textStyle = TextStyle(color = pal.label, fontSize = 15.sp),
                         cursorBrush = SolidColor(accent),
@@ -762,8 +768,21 @@ fun NativeDramaRoot() {
                         keyboardActions = KeyboardActions(
                             onSearch = { NativeDramaEngine.loadFirst(ctx) }
                         ),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().padding(end = 28.dp)
                     )
+                    if (st.query.isNotEmpty()) {
+                        Box(
+                            Modifier.align(Alignment.CenterEnd)
+                                .size(28.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { st.query = ""; NativeDramaEngine.loadFirst(ctx) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("×", color = pal.label3, fontSize = 18.sp)
+                        }
+                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState())) {

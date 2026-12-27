@@ -19,6 +19,10 @@ android {
         targetSdk = 34
         versionCode = 401
         versionName = "3.108.52"
+        // 红果 SDK 原生库四架构各 8MB，cheng 定只留 arm64（-854）
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     // 固定签名：工作流把 Secrets 里的固定 keystore 还原成 app/debug.keystore 时，debug 构建就用它签，

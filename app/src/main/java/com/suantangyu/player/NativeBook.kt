@@ -110,12 +110,13 @@ object NativeBookStore {
     var err by mutableStateOf("")
     var query by mutableStateOf("")
     // 分类：section 值（hot=热门，其余为 /filters 类型 id）
-    var cats by mutableStateOf<List<Pair<String, String>>>(listOf("hot" to "热门"))
+    var cats by mutableStateOf<List<Pair<String, String>>>(listOf("recent" to "最近", "fav" to "收藏", "hot" to "热门"))
     var section by mutableStateOf("hot")
     var page = 1
     var hasMore = true
     var loadedOnce = false
     var shelf by mutableStateOf<List<ShelfEntry>>(loadShelf())
+    var favs by mutableStateOf<List<BookItem>>(loadFavs())
     // 详情
     var detail by mutableStateOf<BookItem?>(null)
     var chapters by mutableStateOf<List<BookChapter>>(emptyList())
@@ -161,6 +162,22 @@ object NativeBookStore {
     fun removeFromShelf(bookId: String) {
         shelf = shelf.filterNot { it.book.id == bookId }
         saveShelf()
+    }
+
+    private fun loadFavs(): List<BookItem> = try {
+        val a = JSONArray(NativeStorage.get("aq_book_favs")?.ifEmpty { "[]" } ?: "[]")
+        (0 until a.length()).mapNotNull { i ->
+            a.optJSONObject(i)?.let { BookItem.of(it) }
+        }
+    } catch (_: Exception) { emptyList() }
+
+    fun isFav(bookId: String): Boolean = favs.any { it.id == bookId }
+
+    fun toggleFav(book: BookItem) {
+        favs = if (isFav(book.id)) favs.filterNot { it.id == book.id }
+        else listOf(book) + favs
+        val a = JSONArray(); for (b in favs) a.put(b.toJson())
+        NativeStorage.set("aq_book_favs", a.toString())
     }
 }
 
@@ -218,8 +235,13 @@ object NativeBookEngine {
         st.loading = true; st.err = ""; st.page = 1; st.hasMore = true
         val q = st.query.trim()
         val section = st.section
+        if (q.isEmpty() && (section == "recent" || section == "fav")) {
+            st.loading = false; st.err = ""
+            if (st.cats.size <= 3) io.execute { loadCats() }
+            return
+        }
         io.execute {
-            if (st.cats.size <= 1) loadCats()
+            if (st.cats.size <= 3) loadCats()
             val list = fetchPage(q, section, 1)
             post {
                 if (gen != loadGen) return@post
@@ -238,6 +260,7 @@ object NativeBookEngine {
     fun loadMore() {
         val st = NativeBookStore
         if (st.loading || !st.hasMore || st.books.isEmpty()) return
+        if (st.query.isEmpty() && (st.section == "recent" || st.section == "fav")) return
         val gen = loadGen
         st.loading = true
         val q = st.query.trim()
@@ -259,22 +282,29 @@ object NativeBookEngine {
     }
 
     private fun fetchPage(q: String, section: String, page: Int): Pair<List<BookItem>, Boolean>? {
-        val d = if (q.isNotEmpty()) {
-            reqSync("POST", "/search", JSONObject().put("keyword", q).put("page", page))
-        } else {
-            reqSync("GET", "/rank?section=$section&page=$page")
+        val d = when {
+            q.isNotEmpty() ->
+                reqSync("POST", "/search", JSONObject().put("keyword", q).put("page", page))
+            section == "hot" -> reqSync("GET", "/rank?section=hot&page=$page")
+            // 分类走 /category?type=（/rank 不认分类，永远回同一份列表）
+            else -> reqSync("GET", "/category?type=$section&page=$page")
         } ?: return null
         val arr = d.optJSONArray("results") ?: d.optJSONArray("items")
-            ?: d.optJSONArray("list") ?: JSONArray()
+            ?: d.optJSONArray("list") ?: d.optJSONArray("data") ?: JSONArray()
         val list = (0 until arr.length()).mapNotNull {
             arr.optJSONObject(it)?.let { o -> BookItem.of(o) }
         }
-        return list to d.optBoolean("has_more", list.size >= 20)
+        val pages = d.optInt("pages", 0)
+        val hasMore = if (pages > 0) page < pages
+        else d.optBoolean("has_more", list.size >= 20)
+        return list to hasMore
     }
 
     private fun loadCats() {
         val d = reqSync("GET", "/filters") ?: return
         val out = ArrayList<Pair<String, String>>()
+        out.add("recent" to "最近")
+        out.add("fav" to "收藏")
         out.add("hot" to "热门")
         val cats = d.optJSONArray("categories") ?: return
         for (i in 0 until cats.length()) {
@@ -285,7 +315,7 @@ object NativeBookEngine {
                 if (id.isNotEmpty() && name.isNotEmpty()) out.add(id to name)
             }
         }
-        if (out.size > 1) post { NativeBookStore.cats = out }
+        if (out.size > 3) post { NativeBookStore.cats = out }
     }
 
     private var detailGen = 0
@@ -450,9 +480,46 @@ fun NativeBookRoot() {
 }
 
 @Composable
+private fun BookRow(b: BookItem, pal: BookPal) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(14.dp)).background(pal.card)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { NativeBookEngine.openDetail(b) }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BookCover(b.cover, 52.dp, pal)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                b.title, maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = pal.label, fontSize = 16.sp
+            )
+            val sub = listOf(
+                b.teller,
+                if (b.count > 0) "${b.count}集" else ""
+            ).filter { it.isNotEmpty() }.joinToString(" · ")
+            if (sub.isNotEmpty()) {
+                Text(
+                    sub, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = pal.label3, fontSize = 12.sp
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
 private fun BookHome(pal: BookPal, accent: Color, topInset: androidx.compose.ui.unit.Dp) {
     val st = NativeBookStore
     val listState = rememberLazyListState()
+    DockCollapseWatcher(listState) { NativeDockStore.page == "book" && st.detail == null }
     LaunchedEffect(listState) {
         snapshotFlow {
             val info = listState.layoutInfo
@@ -523,15 +590,14 @@ private fun BookHome(pal: BookPal, accent: Color, topInset: androidx.compose.ui.
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            // 书架：听书页顶部，有书才显示（续播入口）
-            if (st.shelf.isNotEmpty() && st.query.isEmpty()) {
-                item {
-                    Text(
-                        "书架", color = pal.label, fontSize = 17.sp,
-                        fontWeight = FontWeight(600),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                    )
-                }
+            when {
+                st.query.isEmpty() && st.section == "recent" -> {
+                    if (st.shelf.isEmpty()) item {
+                        Text(
+                            "还没有听过的书", color = pal.label2, fontSize = 15.sp,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 40.dp)
+                        )
+                    } else {
                 items(st.shelf, key = { "shelf_" + it.book.id }) { e ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp)
@@ -565,9 +631,19 @@ private fun BookHome(pal: BookPal, accent: Color, topInset: androidx.compose.ui.
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                item { Spacer(Modifier.height(8.dp)) }
-            }
-            when {
+                    }
+                }
+                st.query.isEmpty() && st.section == "fav" -> {
+                    if (st.favs.isEmpty()) item {
+                        Text(
+                            "还没有收藏的书，点开一本书在详情页收藏",
+                            color = pal.label2, fontSize = 15.sp,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 40.dp)
+                        )
+                    } else {
+                        items(st.favs, key = { "fav_" + it.id }) { b -> BookRow(b, pal) }
+                    }
+                }
                 st.loading && st.books.isEmpty() -> item {
                     Box(
                         Modifier.fillMaxWidth().padding(top = 60.dp),
@@ -587,40 +663,7 @@ private fun BookHome(pal: BookPal, accent: Color, topInset: androidx.compose.ui.
                     )
                 }
                 else -> {
-                    items(st.books, key = { it.id }) { b ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                                .clip(RoundedCornerShape(14.dp)).background(pal.card)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) { NativeBookEngine.openDetail(b) }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            BookCover(b.cover, 52.dp, pal)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    b.title, maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = pal.label, fontSize = 16.sp
-                                )
-                                val sub = listOf(
-                                    b.teller,
-                                    if (b.count > 0) "${b.count}集" else ""
-                                ).filter { it.isNotEmpty() }.joinToString(" · ")
-                                if (sub.isNotEmpty()) {
-                                    Text(
-                                        sub, maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = pal.label3, fontSize = 12.sp
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                    }
+                    items(st.books, key = { it.id }) { b -> BookRow(b, pal) }
                     if (st.loading) item {
                         Box(
                             Modifier.fillMaxWidth().padding(vertical = 16.dp),
@@ -706,27 +749,47 @@ private fun BookDetail(
                             ).filter { it.isNotEmpty() }.joinToString(" · "),
                             color = pal.label3, fontSize = 13.sp
                         )
-                        if (shelf != null) {
-                            Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(8.dp))
+                        Row {
+                            if (shelf != null) {
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(16.dp))
+                                        .background(accent)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {
+                                            if (st.chapters.isNotEmpty()) {
+                                                NativeBookEngine.play(
+                                                    book, st.chapters,
+                                                    shelf.chapterIdx, shelf.posMs
+                                                )
+                                            }
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        "续播第${shelf.chapterIdx}集",
+                                        color = Color.White, fontSize = 14.sp,
+                                        fontWeight = FontWeight(600)
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            val fav = st.isFav(book.id)
                             Box(
                                 Modifier.clip(RoundedCornerShape(16.dp))
-                                    .background(accent)
+                                    .background(if (fav) accent else pal.fill)
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null
-                                    ) {
-                                        if (st.chapters.isNotEmpty()) {
-                                            NativeBookEngine.play(
-                                                book, st.chapters,
-                                                shelf.chapterIdx, shelf.posMs
-                                            )
-                                        }
-                                    }
+                                    ) { st.toggleFav(book) }
                                     .padding(horizontal = 16.dp, vertical = 7.dp)
                             ) {
                                 Text(
-                                    "续播第${shelf.chapterIdx}集",
-                                    color = Color.White, fontSize = 14.sp,
+                                    if (fav) "已收藏" else "收藏",
+                                    color = if (fav) Color.White else pal.label2,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight(600)
                                 )
                             }

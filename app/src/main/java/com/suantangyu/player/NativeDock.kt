@@ -1444,3 +1444,71 @@ private fun DockRootContent(
         }
     }
 }
+
+/** 滚动驱动 Dock 收起（照网页 bindPageScroll 衰减累积，与主页/搜索/资料库同一套） */
+@Composable
+fun DockCollapseWatcher(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    active: () -> Boolean
+) {
+    val densityF = LocalDensity.current.density
+    LaunchedEffect(listState) {
+        var lastIndex = -1
+        var lastOffset = 0
+        var lastFirstSize = 0
+        var absYpx = 0f
+        var acc = 0f
+        var lastToggleAt = 0L
+        androidx.compose.runtime.snapshotFlow {
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) ->
+            if (active()) {
+                val firstSize = listState.layoutInfo.visibleItemsInfo
+                    .firstOrNull { it.index == index }?.size ?: lastFirstSize
+                if (lastIndex < 0) {
+                    if (index == 0) absYpx = offset.toFloat()
+                } else {
+                    val dyPx: Int? = when (index - lastIndex) {
+                        0 -> offset - lastOffset
+                        1 -> (lastFirstSize - lastOffset) + offset
+                        -1 -> -(lastOffset + (firstSize - offset))
+                        else -> null
+                    }
+                    if (index == 0) {
+                        absYpx = offset.toFloat()
+                    } else if (dyPx != null) {
+                        absYpx += dyPx
+                    }
+                    if (absYpx / densityF < 48f) {
+                        acc = 0f
+                        if (NativeDockStore.collapsed) NativeDockStore.collapsed = false
+                    } else if (dyPx == null) {
+                        acc = 0f
+                    } else {
+                        val dyDp = dyPx / densityF
+                        if (kotlin.math.abs(dyDp) >= 2f) {
+                            acc = acc * 0.85f + dyDp
+                            val now = SystemClock.uptimeMillis()
+                            if (now - lastToggleAt >= 520) {
+                                if (acc > 140f) {
+                                    acc = 0f
+                                    lastToggleAt = now
+                                    if (!NativeDockStore.collapsed) NativeDockStore.collapsed = true
+                                } else if (acc < -100f) {
+                                    acc = 0f
+                                    lastToggleAt = now
+                                    if (NativeDockStore.collapsed) NativeDockStore.collapsed = false
+                                }
+                            }
+                        }
+                    }
+                }
+                lastIndex = index
+                lastOffset = offset
+                lastFirstSize = firstSize
+            } else {
+                lastIndex = -1
+            }
+        }
+    }
+}

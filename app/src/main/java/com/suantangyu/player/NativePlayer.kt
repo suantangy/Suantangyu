@@ -2527,20 +2527,20 @@ fun NativePlayerRoot(
                                     if (isBook) {
                                         val bid = st.songKey.removePrefix("book_")
                                             .substringBefore("|").substringBeforeLast("_")
-                                        val inShelf = NativeBookStore.shelfOf(bid) != null
-                                        label = "书架"
-                                        on = inShelf
+                                        val fav = NativeBookStore.isFav(bid)
+                                        label = "收藏"
+                                        on = fav
                                         action = {
-                                            if (inShelf) NativeBookStore.removeFromShelf(bid)
-                                            else {
-                                                val idx = st.songKey
-                                                    .substringBefore("|")
-                                                    .substringAfterLast("_")
-                                                    .toIntOrNull() ?: 1
-                                                NativeBookStore.noteProgress(
-                                                    BookItem(bid, st.title, cover = st.cover),
-                                                    idx, "", 0L
-                                                )
+                                            NativeBookStore.toggleFav(
+                                                BookItem(bid, st.title, cover = st.cover)
+                                            )
+                                            if (!fav) {
+                                                try {
+                                                    NativeLikeFxStore.play()
+                                                } catch (_: Exception) {
+                                                }
+                                            } else {
+                                                NativeLikeFxStore.kind = ""
                                             }
                                         }
                                     } else {

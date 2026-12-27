@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -373,8 +374,11 @@ fun NativeRadioRoot() {
                 else -> st.stations
             }
             // 搜索框+分类随列表滚动，只留标题顶栏（cheng 2026-12-22 定）
+            val listState = rememberLazyListState()
+            DockCollapseWatcher(listState) { NativeDockStore.page == "radio" }
             LazyColumn(
                 Modifier.weight(1f),
+                state = listState,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     bottom = 150.dp
                 )

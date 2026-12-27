@@ -1066,7 +1066,7 @@ fun NativeSetRoot(onAction: (String, String, String) -> Unit) {
                                 SetAiRow(
                                     "电台",
                                     if (NativeRadioStore.tabOn) "开" else "关",
-                                    4f, 14f, pal
+                                    4f, 4f, pal
                                 ) {
                                     NativeRadioStore.tabOn = !NativeRadioStore.tabOn
                                     NativeStorage.set(

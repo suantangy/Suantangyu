@@ -779,8 +779,8 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                                     .padding(2.dp),
                                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
                             ) {
-                                ChTab("频道", st.chView == "channel", pal) { st.chView = "channel" }
-                                ChTab("歌单", st.chView == "playlist", pal) { st.chView = "playlist" }
+                                ChTab("频道", st.chView == "channel", pal) { st.chView = "channel"; onAction("chTab", "channel") }
+                                ChTab("歌单", st.chView == "playlist", pal) { st.chView = "playlist"; onAction("chTab", "playlist") }
                             }
                         }
                     }

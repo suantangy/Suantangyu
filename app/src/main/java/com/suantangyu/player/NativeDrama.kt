@@ -244,26 +244,46 @@ object NativeDramaEngine {
         }
     }
 
-    /** 搜索结果不带封面，批量补拉 */
+    /** 搜索结果不带封面：列表先出，后台分批补，失败重试、逐个兜底 */
     private fun fillCovers(c: OpenhongguoClient, list: List<DramaItem>) {
         val missing = list.filter { it.cover.isEmpty() }
         if (missing.isEmpty()) return
         scope.launch {
-            try {
-                val batch = c.getSeriesBatch(missing.map { it.id })
-                val covers = batch.mapNotNull { b ->
-                    val cov = b.series?.coverUrl ?: ""
-                    if (cov.isNotEmpty()) b.series!!.id to cov else null
-                }.toMap()
-                if (covers.isEmpty()) return@launch
+            for (chunk in missing.chunked(6)) {
+                var covers: Map<String, String> = emptyMap()
+                for (attempt in 0 until 2) {
+                    try {
+                        val batch = c.getSeriesBatch(chunk.map { it.id })
+                        covers = batch.mapNotNull { b ->
+                            val cov = b.series?.coverUrl ?: ""
+                            if (cov.isNotEmpty()) b.series!!.id to cov else null
+                        }.toMap()
+                        if (covers.isNotEmpty()) break
+                    } catch (_: Exception) {
+                    }
+                }
+                // 批量没补到的逐个补
+                val rest = chunk.filter { covers[it.id] == null }
+                if (rest.isNotEmpty()) {
+                    val extra = mutableMapOf<String, String>()
+                    for (it in rest) {
+                        try {
+                            val ser = c.getSeries(it.id)
+                            if (ser.coverUrl.isNotEmpty()) extra[it.id] = ser.coverUrl
+                        } catch (_: Exception) {
+                        }
+                    }
+                    covers = covers + extra
+                }
+                if (covers.isEmpty()) continue
+                val got = covers
                 withContext(Dispatchers.Main) {
                     NativeDramaStore.items = NativeDramaStore.items.map {
-                        if (it.cover.isEmpty() && covers[it.id] != null) {
-                            it.copy(cover = covers[it.id]!!)
+                        if (it.cover.isEmpty() && got[it.id] != null) {
+                            it.copy(cover = got[it.id]!!)
                         } else it
                     }
                 }
-            } catch (_: Exception) {
             }
         }
     }

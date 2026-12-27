@@ -913,7 +913,7 @@ object NativeHomeEngine {
             "chRefresh" -> refreshHomePlaylists()
             "chTab" -> {
                 chView = if (a == "playlist") "playlist" else "channel"
-                if (chView == "playlist" && homePlaylists == null) {
+                if (chView == "playlist" && homePlaylists.isNullOrEmpty()) {
                     plMsg = "加载歌单…"
                     io.execute {
                         val list = try { AqData.loadRandomHomePlaylists() } catch (_: Exception) { emptyList() }

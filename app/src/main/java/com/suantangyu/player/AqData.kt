@@ -2934,7 +2934,7 @@ object AqData {
         var raw = ArrayList<JSONObject>()
         val futs = kws.map { k -> io.submit<List<JSONObject>> { searchPlaylistsNoFallback(k) } }
         for (f in futs) raw.addAll(withTimeoutF(f, 12000) ?: emptyList())
-        if (raw.isEmpty() && p != "qq") {
+        if (raw.isEmpty()) {
             try { Thread.sleep(400) } catch (_: Exception) { }
             val futs2 = kws.map { k -> io.submit<List<JSONObject>> { searchPlaylistsNoFallback(k) } }
             for (f in futs2) raw.addAll(withTimeoutF(f, 12000) ?: emptyList())

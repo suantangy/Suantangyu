@@ -787,6 +787,12 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                 }
                 item(key = "chGrid") {
                         if (st.chView == "playlist") {
+                        if (st.playlists.isEmpty()) {
+                            androidx.compose.material3.Text(
+                                st.plMsg.ifEmpty { "加载歌单…" }, color = pal.label3, fontSize = 13.sp,
+                                modifier = Modifier.padding(vertical = 24.dp)
+                            )
+                        }
                         Grid3(minOf(9, st.playlists.size)) { i ->
                             val c = st.playlists[i]
                             Column(Modifier.homePress { onAction("playlist", i.toString()) }) {

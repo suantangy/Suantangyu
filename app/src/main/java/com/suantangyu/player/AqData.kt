@@ -1014,6 +1014,7 @@ object AqData {
         val out = ArrayList<JSONObject>()
         val seen = HashSet<String>()
         fun pushAll(arr: List<JSONObject>) {
+          synchronized(out) {
             for (p in arr) {
                 val n = normPlaylist(p) ?: continue
                 val id = n.optString("id", "")
@@ -1022,6 +1023,7 @@ object AqData {
                 seen.add(id)
                 out.add(n)
             }
+          }
         }
         fun harvest(d: JSONObject?) {
             if (d == null) return
@@ -1055,20 +1057,18 @@ object AqData {
         }
         val f2 = musicuSearch("DoSearchForQQMusicMobile", true)
         val f3 = musicuSearch("DoSearchForQQMusicDesktop", false)
+        // 三路谁先回来够数就走，不等最慢那路（原等满三路/2.8秒，换一批明显慢）
         try {
             val deadline = System.currentTimeMillis() + 2800
-            for (f in listOf(f1, f2, f3)) {
-                val left = deadline - System.currentTimeMillis()
-                if (left <= 0) break
-                try {
-                    f.get(left, TimeUnit.MILLISECONDS)
-                } catch (_: Exception) {
-                    break
-                }
+            while (System.currentTimeMillis() < deadline) {
+                val n = synchronized(out) { out.size }
+                if (n >= 12) break
+                if (f1.isDone && f2.isDone && f3.isDone) break
+                Thread.sleep(50)
             }
         } catch (_: Exception) {
         }
-        return out
+        return synchronized(out) { ArrayList(out) }
     }
 
     fun searchPlaylistsNetease(kw: String): List<JSONObject> {

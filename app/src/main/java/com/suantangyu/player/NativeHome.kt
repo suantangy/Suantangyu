@@ -201,7 +201,7 @@ object NativeHomeStore {
     // 不让位会被原生层盖住点不了）
     var platMenuOpen by mutableStateOf(false)
     // 板块编辑（cheng 2026-12-27 试版）：顺序+开关，存 aq_home_sections
-    var secOrder by mutableStateOf(listOf("aiRec","duo","rec","hot","new","channel","rank","aiMusic","mood","singers"))
+    var secOrder by mutableStateOf(listOf("aiRec","duo","rec","channel","hot","new","rank","aiMusic","mood","singers"))
     var secOff by mutableStateOf<Set<String>>(emptySet())
     var secEditShown by mutableStateOf(false)
     var secLoaded = false
@@ -1254,7 +1254,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                             }
                         }
                     }
-                    Spacer(Modifier.height(28.dp))
+                    Spacer(Modifier.height(14.dp))
                 }
 } "playlists" -> {
                 item(key = "hotPlHead") {

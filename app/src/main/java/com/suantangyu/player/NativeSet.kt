@@ -1117,6 +1117,24 @@ fun NativeSetRoot(onAction: (String, String, String) -> Unit) {
                                         }
                                     }
                                 }
+                                SetAiRow(
+                                    "短剧",
+                                    if (NativeDramaStore.tabOn) "开" else "关",
+                                    4f, 14f, pal
+                                ) {
+                                    NativeDramaStore.tabOn = !NativeDramaStore.tabOn
+                                    NativeStorage.set(
+                                        "aq_drama_tab",
+                                        if (NativeDramaStore.tabOn) "1" else "0"
+                                    )
+                                    if (!NativeDramaStore.tabOn) {
+                                        NativeDramaEngine.closePlay()
+                                        NativeDramaEngine.closeDetail()
+                                        if (NativeDockStore.page == "drama") {
+                                            MainActivity.instance?.goPageNative("home")
+                                        }
+                                    }
+                                }
                             }
                         }
                         item(key = "set-gap2") { Spacer(Modifier.height(20.dp)) }

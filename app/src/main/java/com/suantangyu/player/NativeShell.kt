@@ -133,6 +133,9 @@ fun ShellRoot(
             ShellSlot(shown = NativeBookStore.slotShown) {
                 NativeBookRoot()
             }
+            ShellSlot(shown = NativeDramaStore.slotShown) {
+                NativeDramaRoot()
+            }
 
             // 标题行：自带 headerNow() 门控，层序在页签页之上、详情之下
             Box(Modifier.fillMaxSize().zIndex(2f)) {
@@ -148,6 +151,9 @@ fun ShellRoot(
             // 听书详情：同音乐详情层序，盖标题行到顶、Dock 只剩迷你条
             Box(Modifier.fillMaxSize().zIndex(3f)) {
                 NativeBookDetailRoot()
+            }
+            Box(Modifier.fillMaxSize().zIndex(3f)) {
+                NativeDramaDetailRoot()
             }
         }
 
@@ -185,6 +191,7 @@ fun ShellRoot(
         // 盖住（播放页底部露出 Dock、操作卡下半截被盖，cheng 截图实锤），
         // 盖层统一 zIndex(5)，同层内按组合顺序分上下。
         Box(Modifier.fillMaxSize().zIndex(5f)) {
+        NativeDramaPlayRoot()
         NativePlayerRoot(
             onClose = onPlayerClose,
             onToggle = onPlayerToggle,

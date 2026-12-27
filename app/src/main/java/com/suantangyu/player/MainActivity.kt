@@ -147,6 +147,7 @@ class MainActivity : AppCompatActivity() {
         uiHandler.postDelayed({
             try { NativeRadioEngine.preload() } catch (_: Exception) {}
             try { NativeBookEngine.preload() } catch (_: Exception) {}
+            try { NativeDramaEngine.preload(this@MainActivity) } catch (_: Exception) {}
         }, 2500)
         // 3.106.0：资料库归原生引擎，开机先推一份
         try { NativeLibEngine.push() } catch (_: Exception) {}
@@ -240,13 +241,20 @@ class MainActivity : AppCompatActivity() {
                 goPageNative("home")
             } else if (NativeCreateStore.dialogCount > 0) {
                 NativeCreateStore.backSignal++
+            } else if (NativeDramaStore.playItem != null) {
+                NativeDramaEngine.closePlay()
+            } else if (NativeDockStore.page == "drama" &&
+                NativeDramaStore.detail != null
+            ) {
+                NativeDramaEngine.closeDetail()
             } else if (NativeDockStore.page == "book" &&
                 NativeBookStore.detail != null
             ) {
                 NativeBookEngine.closeDetail()
             } else if (NativeDockStore.page == "create" ||
                 NativeDockStore.page == "radio" ||
-                NativeDockStore.page == "book"
+                NativeDockStore.page == "book" ||
+                NativeDockStore.page == "drama"
             ) {
                 NativeDockStore.collapsed = false
                 goPageNative("home")
@@ -926,6 +934,7 @@ class MainActivity : AppCompatActivity() {
             try { syncCreateView() } catch (_: Exception) {}
             try { syncRadioView() } catch (_: Exception) {}
             try { syncBookView() } catch (_: Exception) {}
+            try { syncDramaView() } catch (_: Exception) {}
         } else {
             runJsOnPage("window.__aqDockGo&&window.__aqDockGo('$p')")
         }
@@ -983,6 +992,7 @@ class MainActivity : AppCompatActivity() {
                 syncCreateView()
                 syncRadioView()
                 syncBookView()
+                syncDramaView()
             } catch (_: Exception) {
             }
         }
@@ -1285,6 +1295,10 @@ class MainActivity : AppCompatActivity() {
     /** 听书页显隐：纯原生页，只看页签 */
     private fun syncBookView() {
         NativeBookStore.slotShown = NativeDockStore.page == "book"
+    }
+
+    private fun syncDramaView() {
+        NativeDramaStore.slotShown = NativeDockStore.page == "drama"
     }
 
     /** 3.86.5：主页独立视图的显隐与位置（跟快照 rect 走；INVISIBLE 保住滚动状态） */

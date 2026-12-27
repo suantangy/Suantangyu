@@ -1,0 +1,1145 @@
+package com.suantangyu.player
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.SurfaceTexture
+import android.net.Uri
+import android.view.TextureView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.TransferListener
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import dev.openhongguo.Episode
+import dev.openhongguo.OpenhongguoClient
+import dev.openhongguo.Series
+import dev.openhongguo.SeriesSummary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+// 红果短剧（cheng 2026-12-27 定）：openhongguo SDK（Apache-2.0）匿名直连，
+// 界面照听书：最近/收藏/推荐＋搜索，详情照音乐详情页，播放全屏竖屏。
+// 视频 CENC 加密：SDK 给密钥，播放时 DataSource 边下边解密（算法沙盒实测）。
+
+data class DramaItem(
+    val id: String, val title: String, val cover: String,
+    val epCount: Int = 0, val desc: String = ""
+) {
+    fun toJson(): JSONObject = JSONObject()
+        .put("id", id).put("title", title).put("cover", cover)
+        .put("count", epCount).put("desc", desc)
+
+    companion object {
+        fun of(s: SeriesSummary) = DramaItem(s.id, s.title, s.coverUrl, s.episodeCount, s.description)
+        fun of(s: Series) = DramaItem(s.id, s.title, s.coverUrl, s.episodeCount, s.description)
+        fun of(o: JSONObject) = DramaItem(
+            o.optString("id"), o.optString("title"), o.optString("cover"),
+            o.optInt("count"), o.optString("desc")
+        )
+    }
+}
+
+data class DramaRecent(val item: DramaItem, val epIdx: Int, val epId: String, val posMs: Long)
+
+object NativeDramaStore {
+    var slotShown by mutableStateOf(false)
+    var tabOn by mutableStateOf(NativeStorage.get("aq_drama_tab") != "0")
+    var section by mutableStateOf("hot") // recent/fav/hot
+    var query by mutableStateOf("")
+    var items by mutableStateOf<List<DramaItem>>(emptyList())
+    var loading by mutableStateOf(false)
+    var err by mutableStateOf("")
+    var loadedOnce = false
+    var cursor = ""
+    var hasMore by mutableStateOf(false)
+
+    var detail by mutableStateOf<DramaItem?>(null)
+    var detailOpen by mutableStateOf(false)
+    var episodes by mutableStateOf<List<Episode>>(emptyList())
+    var detailLoading by mutableStateOf(false)
+    var detailErr by mutableStateOf("")
+
+    var playItem by mutableStateOf<DramaItem?>(null)
+    var playEp by mutableStateOf<Episode?>(null)
+    var playUrl by mutableStateOf("")
+    var playKey by mutableStateOf("")
+    var playLoading by mutableStateOf(false)
+    var playErr by mutableStateOf("")
+
+    var favs by mutableStateOf<List<DramaItem>>(loadFavs())
+    var recent by mutableStateOf<List<DramaRecent>>(loadRecent())
+
+    private fun loadFavs(): List<DramaItem> = try {
+        val arr = JSONArray(NativeStorage.get("aq_drama_favs") ?: "[]")
+        (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(DramaItem::of) }
+    } catch (_: Exception) { emptyList() }
+
+    private fun loadRecent(): List<DramaRecent> = try {
+        val arr = JSONArray(NativeStorage.get("aq_drama_recent") ?: "[]")
+        (0 until arr.length()).mapNotNull {
+            val o = arr.optJSONObject(it) ?: return@mapNotNull null
+            DramaRecent(
+                DramaItem.of(o.optJSONObject("item") ?: JSONObject()),
+                o.optInt("ep", 1), o.optString("epId"), o.optLong("pos")
+            )
+        }
+    } catch (_: Exception) { emptyList() }
+
+    fun isFav(id: String) = favs.any { it.id == id }
+    fun toggleFav(item: DramaItem) {
+        favs = if (isFav(item.id)) favs.filterNot { it.id == item.id }
+        else listOf(item) + favs
+        NativeStorage.set(
+            "aq_drama_favs",
+            JSONArray(favs.map { it.toJson() }).toString()
+        )
+    }
+
+    fun noteRecent(item: DramaItem, ep: Episode, posMs: Long) {
+        val e = DramaRecent(item, ep.number, ep.id, posMs)
+        recent = (listOf(e) + recent.filterNot { it.item.id == item.id }).take(50)
+        NativeStorage.set(
+            "aq_drama_recent",
+            JSONArray(recent.map {
+                JSONObject().put("item", it.item.toJson()).put("ep", it.epIdx)
+                    .put("epId", it.epId).put("pos", it.posMs)
+            }).toString()
+        )
+    }
+
+    fun recentOf(id: String) = recent.firstOrNull { it.item.id == id }
+}
+
+object NativeDramaEngine {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var client: OpenhongguoClient? = null
+    private var loadGen = 0
+    private var detailGen = 0
+    private var playGen = 0
+
+    private fun client(ctx: Context): OpenhongguoClient =
+        client ?: synchronized(this) {
+            client ?: OpenhongguoClient.create(ctx.applicationContext).also { client = it }
+        }
+
+    fun preload(ctx: Context) {
+        val st = NativeDramaStore
+        if (st.tabOn && !st.loadedOnce) loadFirst(ctx)
+    }
+
+    fun loadFirst(ctx: Context) {
+        val st = NativeDramaStore
+        val gen = ++loadGen
+        val q = st.query.trim()
+        val section = st.section
+        if (q.isEmpty() && (section == "recent" || section == "fav")) {
+            st.loading = false; st.err = ""
+            return
+        }
+        st.loading = true; st.err = ""
+        scope.launch {
+            try {
+                val c = client(ctx)
+                val page = if (q.isNotEmpty()) c.search(q) else c.discover()
+                withContext(Dispatchers.Main) {
+                    if (gen != loadGen) return@withContext
+                    st.loading = false
+                    st.items = page.items.map(DramaItem::of)
+                    st.cursor = page.cursor
+                    st.hasMore = page.hasMore
+                    st.loadedOnce = true
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    if (gen != loadGen) return@withContext
+                    st.loading = false
+                    st.err = "短剧连不上，稍后再试"
+                }
+            }
+        }
+    }
+
+    fun loadMore(ctx: Context) {
+        val st = NativeDramaStore
+        if (st.loading || !st.hasMore || st.cursor.isEmpty()) return
+        val gen = loadGen
+        val q = st.query.trim()
+        st.loading = true
+        scope.launch {
+            try {
+                val c = client(ctx)
+                val page = if (q.isNotEmpty()) {
+                    c.search(q, dev.openhongguo.SearchOptions(cursor = st.cursor))
+                } else {
+                    c.discover(dev.openhongguo.DiscoverOptions(cursor = st.cursor))
+                }
+                withContext(Dispatchers.Main) {
+                    if (gen != loadGen) return@withContext
+                    st.loading = false
+                    val seen = st.items.map { it.id }.toSet()
+                    st.items = st.items + page.items.map(DramaItem::of)
+                        .filterNot { it.id in seen }
+                    st.cursor = page.cursor
+                    st.hasMore = page.hasMore
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    if (gen == loadGen) { st.loading = false; st.hasMore = false }
+                }
+            }
+        }
+    }
+
+    fun openDetail(ctx: Context, item: DramaItem) {
+        val st = NativeDramaStore
+        val gen = ++detailGen
+        st.detail = item
+        st.detailOpen = true
+        NativeDockStore.detail = true
+        st.episodes = emptyList()
+        st.detailErr = ""
+        st.detailLoading = true
+        scope.launch {
+            try {
+                val c = client(ctx)
+                val eps = c.listEpisodes(item.id)
+                val full = try { c.getSeries(item.id) } catch (_: Exception) { null }
+                withContext(Dispatchers.Main) {
+                    if (gen != detailGen) return@withContext
+                    st.detailLoading = false
+                    st.episodes = eps.items
+                    if (full != null) st.detail = DramaItem.of(full)
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    if (gen != detailGen) return@withContext
+                    st.detailLoading = false
+                    st.detailErr = "分集加载失败，稍后再试"
+                }
+            }
+        }
+    }
+
+    fun closeDetail() {
+        NativeDramaStore.detailOpen = false
+    }
+
+    fun onDetailHidden() {
+        detailGen++
+        NativeDramaStore.detail = null
+        NativeDramaStore.episodes = emptyList()
+        if (!NativeDetailStore.rootShown && !NativeBookStore.detailOpen) {
+            NativeDockStore.detail = false
+        }
+    }
+
+    fun play(ctx: Context, item: DramaItem, ep: Episode) {
+        val st = NativeDramaStore
+        val gen = ++playGen
+        st.playItem = item
+        st.playEp = ep
+        st.playUrl = ""
+        st.playKey = ""
+        st.playErr = ""
+        st.playLoading = true
+        // 看剧先把音乐暂停
+        try {
+            val act = MainActivity.instance
+            act?.startService(
+                Intent(act, KeepAliveService::class.java)
+                    .setAction(KeepAliveService.ACTION_BRAIN_CMD)
+                    .putExtra("cmd", "pause")
+            )
+        } catch (_: Exception) {
+        }
+        scope.launch {
+            try {
+                val c = client(ctx)
+                val r = c.resolvePlayback(ep.id)
+                val streams = r.playback.streams.filter { it.url.isNotEmpty() }
+                // 默认 720p：清晰且起播快；没有就取最高档
+                val pick = streams.firstOrNull { it.definition == "720p" }
+                    ?: streams.maxByOrNull { it.height }
+                    ?: throw IllegalStateException("no stream")
+                withContext(Dispatchers.Main) {
+                    if (gen != playGen) return@withContext
+                    st.playLoading = false
+                    st.playKey = r.contentKey?.key ?: ""
+                    st.playUrl = pick.url
+                    st.noteRecent(item, ep, 0L)
+                }
+            } catch (_: Exception) {
+                withContext(Dispatchers.Main) {
+                    if (gen != playGen) return@withContext
+                    st.playLoading = false
+                    st.playErr = "这一集播不了，换一集试试"
+                }
+            }
+        }
+    }
+
+    fun closePlay() {
+        playGen++
+        val st = NativeDramaStore
+        st.playItem = null
+        st.playEp = null
+        st.playUrl = ""
+        st.playKey = ""
+        st.playErr = ""
+        st.playLoading = false
+    }
+}
+
+// ——— CENC 边下边解密 ———
+// moov 在文件头：先拉头部解析 senc 样本表，播放读取时按样本范围 AES-CTR 解密，
+// moov 里 encv/enca 改回 hvc1/mp4a、sinf/senc 改 free（等长改名），播放器当普通 mp4 播。
+
+private class CencSample(
+    val offset: Long, val size: Int, val iv: ByteArray,
+    val subs: List<Pair<Int, Int>> // clear, encrypted
+)
+
+private class CencMap(val samples: List<CencSample>, val patches: List<Pair<Long, ByteArray>>)
+
+private fun parseCenc(head: ByteArray): CencMap? {
+    fun u32(off: Int): Long =
+        ((head[off].toInt() and 0xFF).toLong() shl 24) or
+            ((head[off + 1].toInt() and 0xFF).toLong() shl 16) or
+            ((head[off + 2].toInt() and 0xFF).toLong() shl 8) or
+            (head[off + 3].toInt() and 0xFF).toLong()
+    fun type(off: Int) = String(head, off + 4, 4, Charsets.US_ASCII)
+    fun boxes(start: Int, end: Int): List<Triple<Int, Int, String>> {
+        val out = ArrayList<Triple<Int, Int, String>>()
+        var i = start
+        while (i + 8 <= end && i + 8 <= head.size) {
+            var size = u32(i)
+            if (size == 1L) {
+                if (i + 16 > head.size) break
+                size = (u32(i + 8) shl 32) or u32(i + 12)
+            }
+            if (size == 0L) size = (end - i).toLong()
+            if (size < 8) break
+            out.add(Triple(i, (i + size).toInt(), type(i)))
+            i += size.toInt()
+        }
+        return out
+    }
+    fun find(start: Int, end: Int, path: List<String>): List<Pair<Int, Int>> {
+        var cur = listOf(start to end)
+        for ((depth, name) in path.withIndex()) {
+            val nxt = ArrayList<Pair<Int, Int>>()
+            for ((s, e) in cur) {
+                val from = if (depth == 0) s else s + 8
+                for ((bs, be, bt) in boxes(from, e)) {
+                    if (bt == name) nxt.add(bs to be)
+                }
+            }
+            cur = nxt
+        }
+        return cur
+    }
+    val moov = find(0, head.size, listOf("moov")).firstOrNull() ?: return null
+    if (moov.second > head.size) return null // moov 没拉全
+    val samples = ArrayList<CencSample>()
+    for ((ts, te) in find(moov.first + 8, moov.second, listOf("trak"))) {
+        val stbl = find(ts + 8, te, listOf("mdia", "minf", "stbl")).firstOrNull() ?: continue
+        val (s, e) = stbl
+        var sizes = emptyList<Int>()
+        for ((bs, _) in find(s + 8, e, listOf("stsz"))) {
+            val sampleSize = u32(bs + 12).toInt()
+            val count = u32(bs + 16).toInt()
+            sizes = if (sampleSize > 0) List(count) { sampleSize }
+            else (0 until count).map { u32(bs + 20 + 4 * it).toInt() }
+        }
+        val stsc = ArrayList<Triple<Int, Int, Int>>()
+        for ((bs, _) in find(s + 8, e, listOf("stsc"))) {
+            val count = u32(bs + 12).toInt()
+            for (k in 0 until count) {
+                stsc.add(
+                    Triple(
+                        u32(bs + 16 + 12 * k).toInt(),
+                        u32(bs + 20 + 12 * k).toInt(),
+                        u32(bs + 24 + 12 * k).toInt()
+                    )
+                )
+            }
+        }
+        var chunks = emptyList<Long>()
+        for ((bs, _) in find(s + 8, e, listOf("stco"))) {
+            val count = u32(bs + 12).toInt()
+            chunks = (0 until count).map { u32(bs + 16 + 4 * it) }
+        }
+        for ((bs, _) in find(s + 8, e, listOf("co64"))) {
+            val count = u32(bs + 12).toInt()
+            chunks = (0 until count).map {
+                (u32(bs + 16 + 8 * it) shl 32) or u32(bs + 20 + 8 * it)
+            }
+        }
+        val senc = ArrayList<Pair<ByteArray, List<Pair<Int, Int>>>>()
+        for ((bs, _) in find(s + 8, e, listOf("senc"))) {
+            val flags = (u32(bs + 8) and 0xFFFFFF).toInt()
+            val count = u32(bs + 12).toInt()
+            var p = bs + 16
+            for (k in 0 until count) {
+                val iv = head.copyOfRange(p, p + 8); p += 8
+                val subs = ArrayList<Pair<Int, Int>>()
+                if (flags and 2 != 0) {
+                    val n = ((head[p].toInt() and 0xFF) shl 8) or (head[p + 1].toInt() and 0xFF)
+                    p += 2
+                    for (j in 0 until n) {
+                        val clear = ((head[p].toInt() and 0xFF) shl 8) or
+                            (head[p + 1].toInt() and 0xFF)
+                        val enc = u32(p + 2).toInt()
+                        p += 6
+                        subs.add(clear to enc)
+                    }
+                }
+                senc.add(iv to subs)
+            }
+        }
+        var idx = 0
+        for ((ci, coff) in chunks.withIndex()) {
+            var per = 1
+            for ((first, spc, _) in stsc) if (ci + 1 >= first) per = spc
+            var off = coff
+            for (j in 0 until per) {
+                if (idx >= sizes.size) break
+                val (iv, subs) = senc.getOrNull(idx) ?: (ByteArray(8) to emptyList())
+                samples.add(CencSample(off, sizes[idx], iv, subs))
+                off += sizes[idx]
+                idx++
+            }
+        }
+    }
+    if (samples.isEmpty()) return null
+    samples.sortBy { it.offset }
+    val patches = ArrayList<Pair<Long, ByteArray>>()
+    val renames = listOf(
+        "encv" to "hvc1", "enca" to "mp4a", "sinf" to "free", "senc" to "free"
+    )
+    val moovText = String(head, moov.first, moov.second - moov.first, Charsets.ISO_8859_1)
+    for ((old, new) in renames) {
+        var i = moovText.indexOf(old)
+        while (i >= 0) {
+            patches.add((moov.first + i).toLong() to new.toByteArray(Charsets.US_ASCII))
+            i = moovText.indexOf(old, i + 4)
+        }
+    }
+    return CencMap(samples, patches)
+}
+
+private class DramaDataSource(
+    private val url: String,
+    private val keyHex: String
+) : DataSource {
+    private val delegate = DefaultHttpDataSource.Factory()
+        .setUserAgent("Mozilla/5.0")
+        .setAllowCrossProtocolRedirects(true)
+        .createDataSource()
+    @Volatile private var map: CencMap? = null
+    private var pos = 0L
+    private val key: ByteArray = if (keyHex.length == 32) {
+        ByteArray(16) { keyHex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+    } else ByteArray(0)
+
+    override fun addTransferListener(transferListener: TransferListener) {
+        delegate.addTransferListener(transferListener)
+    }
+
+    override fun open(dataSpec: DataSpec): Long {
+        if (key.isNotEmpty() && map == null) {
+            map = try { fetchMap() } catch (_: Exception) { null }
+        }
+        pos = dataSpec.position
+        return delegate.open(dataSpec)
+    }
+
+    private fun fetchMap(): CencMap? {
+        var size = 512 * 1024
+        repeat(3) {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.connectTimeout = 8000
+            c.readTimeout = 15000
+            c.setRequestProperty("Range", "bytes=0-${size - 1}")
+            c.setRequestProperty("User-Agent", "Mozilla/5.0")
+            val head = c.inputStream.use { it.readBytes() }
+            parseCenc(head)?.let { return it }
+            size *= 3
+        }
+        return null
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        val n = delegate.read(buffer, offset, length)
+        if (n <= 0) return n
+        val m = map
+        if (m != null && key.isNotEmpty()) transform(m, buffer, offset, n, pos)
+        pos += n
+        return n
+    }
+
+    private fun transform(m: CencMap, buf: ByteArray, off: Int, len: Int, start: Long) {
+        val end = start + len
+        for ((p, bytes) in m.patches) {
+            for (i in bytes.indices) {
+                val at = p + i
+                if (at in start until end) buf[off + (at - start).toInt()] = bytes[i]
+            }
+        }
+        // 二分找第一个可能重叠的样本
+        var lo = 0
+        var hi = m.samples.size - 1
+        var first = m.samples.size
+        while (lo <= hi) {
+            val mid = (lo + hi) / 2
+            val s = m.samples[mid]
+            if (s.offset + s.size > start) {
+                first = mid; hi = mid - 1
+            } else lo = mid + 1
+        }
+        for (si in first until m.samples.size) {
+            val s = m.samples[si]
+            if (s.offset >= end) break
+            val subs = if (s.subs.isEmpty()) listOf(0 to s.size) else s.subs
+            var p = s.offset
+            var ctrOff = 0L
+            for ((clear, enc) in subs) {
+                p += clear
+                if (enc > 0) {
+                    decryptRange(buf, off, start, end, p, p + enc, s.iv, ctrOff)
+                    ctrOff += enc
+                }
+                p += enc
+            }
+        }
+    }
+
+    private fun decryptRange(
+        buf: ByteArray, off: Int, bufStart: Long, bufEnd: Long,
+        rangeStart: Long, rangeEnd: Long, iv: ByteArray, ctrBase: Long
+    ) {
+        val from = maxOf(rangeStart, bufStart)
+        val to = minOf(rangeEnd, bufEnd)
+        if (from >= to) return
+        val encOff = ctrBase + (from - rangeStart)
+        val iv16 = ByteArray(16)
+        iv.copyInto(iv16, 0, 0, minOf(8, iv.size))
+        var counter = java.math.BigInteger(1, iv16)
+            .add(java.math.BigInteger.valueOf(encOff / 16))
+        val ctrBytes = counter.toByteArray()
+        val ctr16 = ByteArray(16)
+        val srcPos = maxOf(0, ctrBytes.size - 16)
+        val dstPos = maxOf(0, 16 - ctrBytes.size)
+        ctrBytes.copyInto(ctr16, dstPos, srcPos, ctrBytes.size)
+        val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+        cipher.init(
+            Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(ctr16)
+        )
+        val skip = (encOff % 16).toInt()
+        if (skip > 0) cipher.update(ByteArray(skip))
+        val at = off + (from - bufStart).toInt()
+        val n = (to - from).toInt()
+        val out = cipher.update(buf, at, n)
+        out.copyInto(buf, at)
+    }
+
+    override fun getUri(): Uri? = delegate.uri
+    override fun getResponseHeaders(): Map<String, List<String>> = delegate.responseHeaders
+    override fun close() = delegate.close()
+}
+
+private class DramaPal(dark: Boolean) {
+    val bg = if (dark) Color(0xFF000000) else Color(0xFFF3F3F6)
+    val card = if (dark) Color(0xFF1C1C1E) else Color(0xFFFAFAFC)
+    val fill = if (dark) Color(0xFF2C2C2E) else Color(0xFFEEEEEF)
+    val label = if (dark) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
+    val label2 = if (dark) Color(0x99EBEBF5) else Color(0xB83C3C43)
+    val label3 = if (dark) Color(0x73EBEBF5) else Color(0x8C3C3C43)
+}
+
+@Composable
+private fun DramaCover(url: String, pal: DramaPal, modifier: Modifier) {
+    val bmp = if (url.isNotEmpty()) CoverBitmap(url, tile = true) else null
+    Box(modifier.clip(RoundedCornerShape(10.dp)).background(pal.fill)) {
+        if (bmp != null) {
+            Image(
+                bmp.asImageBitmap(), null, Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
+    }
+}
+
+@Composable
+fun NativeDramaRoot() {
+    val st = NativeDramaStore
+    val ctx = LocalContext.current
+    val pal = remember(NativeDockStore.dark) { DramaPal(NativeDockStore.dark) }
+    val accent = NativeDockStore.accent
+    LaunchedEffect(st.slotShown) {
+        if (st.slotShown && !st.loadedOnce) NativeDramaEngine.loadFirst(ctx)
+    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val topInset = if (NativeHomeStore.rectTopPx > 0) {
+        with(density) { NativeHomeStore.rectTopPx.toDp() }
+    } else 51.dp
+    Column(Modifier.fillMaxSize().background(pal.bg)) {
+        Spacer(Modifier.height(topInset))
+        // 搜索框
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(12.dp)).background(pal.fill)
+                .padding(horizontal = 14.dp, vertical = 11.dp)
+        ) {
+            if (st.query.isEmpty()) Text("搜短剧", color = pal.label3, fontSize = 15.sp)
+            BasicTextField(
+                value = st.query,
+                onValueChange = { st.query = it },
+                singleLine = true,
+                textStyle = TextStyle(color = pal.label, fontSize = 15.sp),
+                cursorBrush = SolidColor(accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = { NativeDramaEngine.loadFirst(ctx) }
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState())
+        ) {
+            for ((id, name) in listOf("recent" to "最近", "fav" to "收藏", "hot" to "推荐")) {
+                val on = st.section == id && st.query.isEmpty()
+                Box(
+                    Modifier.clip(RoundedCornerShape(16.dp))
+                        .background(if (on) accent else pal.fill)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            st.section = id; st.query = ""
+                            NativeDramaEngine.loadFirst(ctx)
+                        }
+                        .padding(horizontal = 16.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        name, fontSize = 14.sp,
+                        color = if (on) Color.White else pal.label2,
+                        fontWeight = if (on) FontWeight(600) else FontWeight.Normal
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        val shown: List<DramaItem> = when {
+            st.query.isNotEmpty() -> st.items
+            st.section == "recent" -> st.recent.map { it.item }
+            st.section == "fav" -> st.favs
+            else -> st.items
+        }
+        when {
+            st.loading && shown.isEmpty() -> Box(
+                Modifier.fillMaxSize(), contentAlignment = Alignment.Center
+            ) { CircularProgressIndicator(color = accent) }
+            st.err.isNotEmpty() && shown.isEmpty() -> Box(
+                Modifier.fillMaxSize(), contentAlignment = Alignment.Center
+            ) { Text(st.err, color = pal.label2, fontSize = 15.sp) }
+            shown.isEmpty() -> Box(
+                Modifier.fillMaxSize(), contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    when (st.section) {
+                        "recent" -> "还没有看过的剧"
+                        "fav" -> "还没有收藏的剧，点开一部在详情页收藏"
+                        else -> "暂无短剧"
+                    },
+                    color = pal.label2, fontSize = 15.sp
+                )
+            }
+            else -> LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.weight(1f),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    start = 16.dp, end = 16.dp, bottom = 150.dp
+                ),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                items(shown, key = { it.id }) { item ->
+                    Column(
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { NativeDramaEngine.openDetail(ctx, item) }
+                    ) {
+                        DramaCover(
+                            item.cover, pal,
+                            Modifier.fillMaxWidth().aspectRatio(0.72f)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            item.title, color = pal.label, fontSize = 14.sp,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            lineHeight = 18.sp
+                        )
+                        val rec = st.recentOf(item.id)
+                        Text(
+                            when {
+                                st.section == "recent" && rec != null -> "看到第${rec.epIdx}集"
+                                item.epCount > 0 -> "全${item.epCount}集"
+                                else -> ""
+                            },
+                            color = pal.label3, fontSize = 12.sp
+                        )
+                    }
+                }
+                if (st.hasMore && st.query.isEmpty() && st.section == "hot" ||
+                    st.hasMore && st.query.isNotEmpty()
+                ) {
+                    item(key = "more") {
+                        LaunchedEffect(Unit) { NativeDramaEngine.loadMore(ctx) }
+                        Box(
+                            Modifier.fillMaxWidth().height(60.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (st.loading) CircularProgressIndicator(
+                                color = accent, modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 短剧详情：照听书详情——全屏盖标题行、封面渐隐模糊墙、选集网格 */
+@Composable
+fun NativeDramaDetailRoot() {
+    val st = NativeDramaStore
+    val item = st.detail ?: return
+    val ctx = LocalContext.current
+    val accent = NativeDockStore.accent
+    if (!st.detailOpen) {
+        LaunchedEffect(Unit) { NativeDramaEngine.onDetailHidden() }
+        return
+    }
+    val rec = st.recentOf(item.id)
+    Box(Modifier.fillMaxSize().background(Color(0xFF0C0C0E))) {
+        val wallBmp = CoverBitmap(item.cover, full = true)
+        if (wallBmp != null && android.os.Build.VERSION.SDK_INT >= 31) {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp))) {
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = 1.44f; scaleY = 1.32f
+                        renderEffect = androidx.compose.ui.graphics.BlurEffect(
+                            112f, 112f, androidx.compose.ui.graphics.TileMode.Clamp
+                        )
+                    }
+                ) {
+                    Image(
+                        bitmap = wallBmp.asImageBitmap(), contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        alignment = androidx.compose.ui.BiasAlignment(0f, -0.44f),
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                            satBrightMatrix(1.45f, 0.58f)
+                        )
+                    )
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 150.dp)
+        ) {
+            item(key = "head") {
+                Column(
+                    Modifier.fillMaxWidth().padding(
+                        start = 20.dp, end = 20.dp, top = 90.dp, bottom = 18.dp
+                    ),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    DramaCover(
+                        item.cover, DramaPal(true),
+                        Modifier.width(120.dp).aspectRatio(0.72f)
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        item.title, color = Color.White, fontSize = 22.sp,
+                        fontWeight = FontWeight(700), maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    if (item.epCount > 0) {
+                        Text(
+                            "全${item.epCount}集",
+                            color = Color.White.copy(alpha = 0.78f), fontSize = 13.sp,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                    if (item.desc.isNotEmpty()) {
+                        Text(
+                            item.desc, color = Color.White.copy(alpha = 0.52f),
+                            fontSize = 12.sp, lineHeight = 18.sp, maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(top = 8.dp).fillMaxWidth(0.92f)
+                        )
+                    }
+                    Row(
+                        Modifier.padding(top = 18.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val fav = st.isFav(item.id)
+                        Box(
+                            Modifier.size(40.dp).clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { st.toggleFav(item) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            DetailHeart(
+                                22.dp,
+                                if (fav) Color(0xFFFA2D48) else Color.White,
+                                filled = fav, strokeW = 2f
+                            )
+                        }
+                        Box(
+                            Modifier.width(260.dp).height(46.dp)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(accent)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    val eps = st.episodes
+                                    if (eps.isNotEmpty()) {
+                                        val target = eps.firstOrNull {
+                                            it.number == (rec?.epIdx ?: 1)
+                                        } ?: eps.first()
+                                        NativeDramaEngine.play(ctx, item, target)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                DetailPlayIcon(14.dp, Color.White)
+                                Text(
+                                    if (rec != null) "续看第${rec.epIdx}集" else "开始观看",
+                                    color = Color.White, fontSize = 15.sp,
+                                    fontWeight = FontWeight(600)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(40.dp))
+                    }
+                }
+            }
+            item(key = "epHead") {
+                Text(
+                    "选集", color = Color.White, fontSize = 16.sp,
+                    fontWeight = FontWeight(600),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
+            }
+            when {
+                st.detailLoading -> item {
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 40.dp),
+                        contentAlignment = Alignment.Center
+                    ) { CircularProgressIndicator(color = accent) }
+                }
+                st.detailErr.isNotEmpty() -> item {
+                    Text(
+                        st.detailErr, color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 15.sp,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 30.dp)
+                    )
+                }
+                else -> {
+                    val eps = st.episodes
+                    val rows = eps.chunked(5)
+                    items(rows, key = { it.first().id }) { row ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            for (ep in row) {
+                                val isRec = rec?.epIdx == ep.number
+                                Box(
+                                    Modifier.weight(1f).height(44.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (isRec) accent
+                                            else Color.White.copy(alpha = 0.12f)
+                                        )
+                                        .clickable(
+                                            interactionSource = remember {
+                                                MutableInteractionSource()
+                                            },
+                                            indication = null
+                                        ) { NativeDramaEngine.play(ctx, item, ep) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "${ep.number}",
+                                        color = Color.White, fontSize = 14.sp,
+                                        fontWeight = if (isRec) FontWeight(600)
+                                        else FontWeight.Normal
+                                    )
+                                }
+                            }
+                            repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+            }
+        }
+        // grab 横线
+        Box(
+            Modifier.align(Alignment.TopCenter)
+                .padding(top = 54.dp)
+                .size(width = 36.dp, height = 5.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color.White.copy(alpha = 0.28f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { NativeDramaEngine.closeDetail() }
+        )
+    }
+}
+
+/** 短剧播放：全屏竖屏，点按暂停/继续，播完自动下一集 */
+@Composable
+fun NativeDramaPlayRoot() {
+    val st = NativeDramaStore
+    val item = st.playItem ?: return
+    val ep = st.playEp ?: return
+    val ctx = LocalContext.current
+    val accent = NativeDockStore.accent
+    var playing by remember { mutableStateOf(true) }
+    var posMs by remember { mutableStateOf(0L) }
+    var durMs by remember { mutableStateOf(0L) }
+    val player = remember {
+        ExoPlayer.Builder(ctx).build()
+    }
+    DisposableEffect(Unit) {
+        onDispose { player.release() }
+    }
+    LaunchedEffect(st.playUrl, st.playKey) {
+        if (st.playUrl.isEmpty()) return@LaunchedEffect
+        val source = ProgressiveMediaSource.Factory(
+            DataSource.Factory { DramaDataSource(st.playUrl, st.playKey) }
+        ).createMediaSource(MediaItem.fromUri(st.playUrl))
+        player.setMediaSource(source)
+        player.prepare()
+        player.playWhenReady = true
+        playing = true
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) {
+                    val eps = NativeDramaStore.episodes
+                    val next = eps.firstOrNull { it.number == ep.number + 1 }
+                    if (next != null) NativeDramaEngine.play(ctx, item, next)
+                }
+            }
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            posMs = player.currentPosition.coerceAtLeast(0L)
+            durMs = player.duration.coerceAtLeast(0L)
+            if (posMs > 0) st.noteRecent(item, ep, posMs)
+            delay(1000)
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(
+            factory = { c ->
+                TextureView(c).also { tv ->
+                    tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(
+                            surface: SurfaceTexture, w: Int, h: Int
+                        ) { player.setVideoTextureView(tv) }
+                        override fun onSurfaceTextureSizeChanged(
+                            surface: SurfaceTexture, w: Int, h: Int
+                        ) {}
+                        override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                            player.clearVideoTextureView(tv)
+                            return true
+                        }
+                        override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+        // 点按暂停/继续
+        Box(
+            Modifier.fillMaxSize().clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                if (player.isPlaying) { player.pause(); playing = false }
+                else { player.play(); playing = true }
+            }
+        )
+        if (!playing && !st.playLoading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                DetailPlayIcon(64.dp, Color.White.copy(alpha = 0.9f))
+            }
+        }
+        if (st.playLoading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = accent)
+            }
+        }
+        if (st.playErr.isNotEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(st.playErr, color = Color.White, fontSize = 15.sp)
+            }
+        }
+        // 顶部：关闭＋剧名集数
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 54.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "✕", color = Color.White, fontSize = 20.sp,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { NativeDramaEngine.closePlay() }
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Column {
+                Text(
+                    item.title, color = Color.White, fontSize = 16.sp,
+                    fontWeight = FontWeight(600), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "第${ep.number}集", color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 13.sp
+                )
+            }
+        }
+        // 底部进度
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 28.dp)
+        ) {
+            val frac = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
+            Box(
+                Modifier.fillMaxWidth().height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.3f))
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(frac).height(3.dp)
+                        .background(accent)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row {
+                Text(
+                    fmtTime(posMs), color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    fmtTime(durMs), color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+private fun fmtTime(ms: Long): String {
+    val s = ms / 1000
+    return "%d:%02d".format(s / 60, s % 60)
+}

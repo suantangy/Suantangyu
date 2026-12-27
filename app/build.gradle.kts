@@ -103,4 +103,6 @@ dependencies {
     // colorEffects 口子，饱和 1.85 经 ColorMatrix 滤镜恢复。
     implementation("dev.chrisbanes.haze:haze:2.0.1")
     implementation("dev.chrisbanes.haze:haze-blur:2.0.1")
+    // 红果短剧 SDK（cheng 2026-12-27 定，Apache-2.0）
+    implementation("io.github.beilunyang:openhongguo:0.4.2")
 }

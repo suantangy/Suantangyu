@@ -4001,6 +4001,7 @@ class KeepAliveService : Service() {
                         pendingSeekMs = intent.getLongExtra("seekMs", 0L)
                         brainPlayKey(k, true)
                     }
+                    "pause" -> try { player?.pause() } catch (_: Exception) {}
                     "switchsrc" -> manualSwitchSource()
                     "switchplat" -> manualSwitchPlatform()
                     "roam_play" -> manualRoamPlay(

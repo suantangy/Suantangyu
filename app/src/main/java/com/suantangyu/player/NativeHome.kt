@@ -89,6 +89,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -200,7 +201,7 @@ object NativeHomeStore {
     // 不让位会被原生层盖住点不了）
     var platMenuOpen by mutableStateOf(false)
     // 板块编辑（cheng 2026-12-27 试版）：顺序+开关，存 aq_home_sections
-    var secOrder by mutableStateOf(listOf("aiRec","duo","rec","hot","new","channel","rank","aiMusic","mood","playlists","singers"))
+    var secOrder by mutableStateOf(listOf("aiRec","duo","rec","hot","new","channel","rank","aiMusic","mood","singers"))
     var secOff by mutableStateOf<Set<String>>(emptySet())
     var secEditShown by mutableStateOf(false)
     var secLoaded = false
@@ -498,34 +499,43 @@ private fun HomeCover(url: String, modifier: Modifier, radius: androidx.compose.
     }
 }
 
-// 智能推荐大卡封面：人脸居中裁（cheng 2026-12-27），检测不到按上三分之一
+// 智能推荐大卡封面：人脸真居中裁+预检测缓存（cheng 2026-12-27）
+private val aiFaceBias = java.util.concurrent.ConcurrentHashMap<String, Float>()
+private fun faceBiasOf(url: String, b: android.graphics.Bitmap): Float {
+    aiFaceBias[url]?.let { return it }
+    var f = 1f / 3f
+    try {
+        val w = 320
+        val h = (b.height * w / b.width).coerceAtLeast(1)
+        val small = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
+            .copy(android.graphics.Bitmap.Config.RGB_565, false)
+        val faces = arrayOfNulls<android.media.FaceDetector.Face>(3)
+        val n = android.media.FaceDetector(w, h, 3).findFaces(small, faces)
+        if (n > 0 && faces[0] != null) {
+            val pt = android.graphics.PointF(); faces[0]!!.getMidPoint(pt)
+            f = (pt.y / h).coerceIn(0f, 1f)
+        }
+    } catch (_: Exception) { }
+    // 卡 379x190，可见高度占比 v，人脸落卡正中
+    val v = (190f / 379f) * (b.width.toFloat() / b.height).coerceIn(0.2f, 1f)
+    val bias = if (v >= 0.99f) 0f else (2f * (f - v / 2f) / (1f - v) - 1f).coerceIn(-1f, 1f)
+    aiFaceBias[url] = bias
+    return bias
+}
 @Composable
 private fun AiRecCover(url: String, modifier: Modifier, bg: Color) {
     val bmp = CoverBitmap(url)
-    val biasState = androidx.compose.runtime.produceState(-0.35f, bmp) {
+    val biasState = androidx.compose.runtime.produceState(aiFaceBias[url], bmp) {
         val b = bmp ?: return@produceState
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            try {
-                val w = 320
-                val h = (b.height * w / b.width).coerceAtLeast(1)
-                val small = android.graphics.Bitmap.createScaledBitmap(b, w, h, true)
-                    .copy(android.graphics.Bitmap.Config.RGB_565, false)
-                val faces = arrayOfNulls<android.media.FaceDetector.Face>(3)
-                val n = android.media.FaceDetector(w, h, 3).findFaces(small, faces)
-                if (n > 0 && faces[0] != null) {
-                    val pt = android.graphics.PointF()
-                    faces[0]!!.getMidPoint(pt)
-                    ((pt.y / h) * 2f - 1f).coerceIn(-1f, 1f)
-                } else -0.35f
-            } catch (_: Exception) { -0.35f }
-        }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { faceBiasOf(url, b) }
     }
     Box(modifier.clip(RoundedCornerShape(18.dp)).background(bg)) {
-        if (bmp != null) {
+        val b = bmp; val bias = biasState.value
+        if (b != null && bias != null) {
             Image(
-                bitmap = bmp.asImageBitmap(), contentDescription = null,
+                bitmap = b.asImageBitmap(), contentDescription = null,
                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                alignment = androidx.compose.ui.BiasAlignment(0f, biasState.value)
+                alignment = androidx.compose.ui.BiasAlignment(0f, bias)
             )
         }
     }
@@ -651,7 +661,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
             ) {
                 for (secKey in st.secOrder) { if (secKey in st.secOff) continue; when (secKey) { "duo" -> {
                 // —— 双卡 ——
-                item(key = "duoHead") { SecHead("每日精选", null, pal) {} }
+                if (st.aiRec.isNotEmpty()) item(key = "duoHead") { SecHead("每日精选", null, pal) {} }
                 item(key = "duo") {
                     val accents = DUO_ACCENTS[st.duoPlat.ifEmpty { st.plat }]
                         ?: DUO_ACCENTS["qq"]!!
@@ -734,9 +744,12 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
                     ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        listOf("channel" to "频道", "playlist" to "歌单").forEachIndexed { ti, (tk, tn) ->
+                        if (ti > 0) Spacer(Modifier.width(14.dp))
                         androidx.compose.material3.Text(
-                            "频道",
-                            color = pal.label, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                            tn,
+                            color = if (st.chView == tk) pal.label else pal.label3, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.66).sp, lineHeight = 29.14.sp,
                             style = androidx.compose.ui.text.TextStyle(
                                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
@@ -745,7 +758,10 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                                     trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both
                                 )
                             ),
+                            modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { st.chView = tk }
                         )
+                        }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             androidx.compose.material3.Text(
                                 "换一批", color = NativeDockStore.accent, fontSize = 17.sp, letterSpacing = (-0.17).sp,
@@ -763,6 +779,20 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                     }
                 }
                 item(key = "chGrid") {
+                        if (st.chView == "playlist") {
+                        Grid3(minOf(9, st.playlists.size)) { i ->
+                            val c = st.playlists[i]
+                            Column(Modifier.homePress { onAction("playlist", i.toString()) }) {
+                                HomeCover(c.cover, Modifier.fillMaxWidth().aspectRatio(1f).homeShadow(12f, 4f, 12f, 0.08f), 12.dp, pal.surface2)
+                                Spacer(Modifier.height(6.dp))
+                                androidx.compose.material3.Text(c.name, color = pal.label, fontSize = 12.sp, letterSpacing = (-0.12).sp, fontWeight = FontWeight(600), maxLines = 2, lineHeight = 15.6.sp, overflow = TextOverflow.Ellipsis)
+                                if (c.sub.isNotEmpty()) {
+                                    Spacer(Modifier.height(2.dp))
+                                    androidx.compose.material3.Text(c.sub, color = pal.label3, fontSize = 10.sp, letterSpacing = (-0.1).sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                        } else {
                         Grid3(st.channels.size) { i ->
                             val ch = st.channels[i]
                             Column(
@@ -834,7 +864,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                                 )
                             }
                         }
-                    // 网页边距折叠:max(频道区 mb 28, 新歌区 mt 30) = 30
+                        }
                     Spacer(Modifier.height(22.dp))
                 }
                 } "new" -> {
@@ -1289,6 +1319,15 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
 } "aiRec" -> {
                 if (st.aiRec.isNotEmpty()) {
                     item(key = "aiRecCard") {
+                        androidx.compose.runtime.LaunchedEffect(st.aiRec.map { it.cover }) {
+                            st.aiRec.forEach { c ->
+                                if (c.cover.isNotEmpty() && aiFaceBias[c.cover] == null) {
+                                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+                                        try { CoverCache.load(c.cover)?.let { faceBiasOf(c.cover, it) } } catch (_: Exception) { }
+                                    }
+                                }
+                            }
+                        }
                         val pagerState = androidx.compose.foundation.pager
                             .rememberPagerState(pageCount = { st.aiRec.size })
                         androidx.compose.runtime.LaunchedEffect(pagerState.settledPage) {

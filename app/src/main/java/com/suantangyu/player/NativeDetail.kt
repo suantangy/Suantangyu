@@ -194,8 +194,8 @@ object NativeDetailStore {
     }
 }
 
-private val DetailEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
-private val CssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+internal val DetailEase = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+internal val CssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 private const val DETAIL_HEART_PATH =
     "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"
 

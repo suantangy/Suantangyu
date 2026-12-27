@@ -145,6 +145,10 @@ fun ShellRoot(
                     NativeDetailRoot(onAction = onDetailAction)
                 }
             }
+            // 听书详情：同音乐详情层序，盖标题行到顶、Dock 只剩迷你条
+            Box(Modifier.fillMaxSize().zIndex(3f)) {
+                NativeBookDetailRoot()
+            }
         }
 
         // 站源菜单：内容区之上、Dock 之下（旧总盖层同位）

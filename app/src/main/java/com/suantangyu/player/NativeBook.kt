@@ -12,6 +12,19 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -129,6 +142,7 @@ object NativeBookStore {
     var favs by mutableStateOf<List<BookItem>>(loadFavs())
     // 详情
     var detail by mutableStateOf<BookItem?>(null)
+    var detailOpen by mutableStateOf(false)
     var chapters by mutableStateOf<List<BookChapter>>(emptyList())
     var detailLoading by mutableStateOf(false)
     var detailErr by mutableStateOf("")
@@ -356,6 +370,8 @@ object NativeBookEngine {
         val st = NativeBookStore
         val gen = ++detailGen
         st.detail = book
+        st.detailOpen = true
+        NativeDockStore.detail = true
         st.chapters = emptyList()
         st.detailErr = ""
         st.reversed = false
@@ -380,9 +396,15 @@ object NativeBookEngine {
     }
 
     fun closeDetail() {
+        // 只关开关，滑出动画走完由详情根清 detail 并放 Dock
+        NativeBookStore.detailOpen = false
+    }
+
+    fun onDetailHidden() {
         detailGen++
         NativeBookStore.detail = null
         NativeBookStore.chapters = emptyList()
+        if (!NativeDetailStore.rootShown) NativeDockStore.detail = false
     }
 
     private fun songJson(book: BookItem, ch: BookChapter): JSONObject = JSONObject()
@@ -502,12 +524,7 @@ fun NativeBookRoot() {
         val topInset = if (NativeHomeStore.rectTopPx > 0) {
             with(density) { NativeHomeStore.rectTopPx.toDp() }
         } else 51.dp
-        val detail = st.detail
-        if (detail != null) {
-            BookDetail(detail, pal, accent, topInset)
-        } else {
-            BookHome(pal, accent, topInset)
-        }
+        BookHome(pal, accent, topInset)
     }
 }
 
@@ -709,11 +726,21 @@ private fun BookHome(pal: BookPal, accent: Color, topInset: androidx.compose.ui.
 }
 
 @Composable
-private fun BookDetail(
-    book: BookItem, pal: BookPal, accent: Color,
-    topInset: androidx.compose.ui.unit.Dp
-) {
+fun NativeBookDetailRoot() {
     val st = NativeBookStore
+    val book = st.detail ?: return
+    val pal = remember(NativeDockStore.dark) { BookPal(NativeDockStore.dark) }
+    val accent = NativeDockStore.accent
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val scope = rememberCoroutineScope()
+    var shown by remember { mutableStateOf(false) }
+    val enterT = remember { Animatable(0f) }
+    val enterA = remember { Animatable(0f) }
+    val dragA = remember { Animatable(0f) }
+    val ratioA = remember { Animatable(1f) }
+    var dragEngaged by remember { mutableStateOf(false) }
+    var gestureClosing by remember { mutableStateOf(false) }
+    var rootHpx by remember { mutableStateOf(0f) }
     val shelf = st.shelfOf(book.id)
     val playingIdx = remember(NativeDockStore.trackKey) {
         val k = NativeDockStore.trackKey
@@ -721,17 +748,114 @@ private fun BookDetail(
             k.removePrefix("book_${book.id}_").substringBefore("|").toIntOrNull()
         } else null
     }
-    val shown = if (st.reversed) st.chapters.reversed() else st.chapters
+    val shownCh = if (st.reversed) st.chapters.reversed() else st.chapters
     val listState = rememberLazyListState()
     DockCollapseWatcher(listState) { NativeDockStore.page == "book" }
+    LaunchedEffect(st.detailOpen) {
+        if (st.detailOpen) {
+            gestureClosing = false
+            if (!shown) {
+                shown = true
+                enterT.snapTo(0f); enterA.snapTo(0f)
+                dragA.snapTo(0f); ratioA.snapTo(1f)
+            }
+            launch { withFrameNanos { }; enterT.animateTo(1f, tween(420, easing = DetailEase)) }
+            launch { withFrameNanos { }; enterA.animateTo(1f, tween(320, easing = CssEase)) }
+            if (dragA.value != 0f) launch { dragA.animateTo(0f, tween(250, easing = DetailEase)) }
+            if (ratioA.value != 1f) launch { ratioA.animateTo(1f, tween(200, easing = CssEase)) }
+        } else if (shown) {
+            if (gestureClosing) {
+                shown = false; gestureClosing = false
+                NativeBookEngine.onDetailHidden()
+            } else {
+                val target = if (rootHpx > 0f) rootHpx else 4000f
+                launch { dragA.animateTo(target, tween(360, easing = DetailEase)) }
+                launch { ratioA.animateTo(0f, tween(300, easing = CssEase)) }
+                delay(375)
+                if (!st.detailOpen) {
+                    shown = false
+                    NativeBookEngine.onDetailHidden()
+                }
+            }
+        }
+    }
     // 进详情定位到正在听/书架记的那集（hero+章节头两项在前）
     LaunchedEffect(st.chapters, st.reversed) {
         if (st.chapters.isEmpty()) return@LaunchedEffect
         val target = playingIdx ?: shelf?.chapterIdx ?: return@LaunchedEffect
-        val pos = shown.indexOfFirst { it.idx == target }
+        val pos = shownCh.indexOfFirst { it.idx == target }
         if (pos > 2) listState.scrollToItem(pos + 2)
     }
-    Box(Modifier.fillMaxSize().background(Color(0xFF0C0C0E))) {
+    if (!shown) return
+    BoxWithConstraints(
+        Modifier.fillMaxSize().graphicsLayer { alpha = ratioA.value }
+    ) {
+        val viewHpx = with(density) { maxHeight.toPx() }
+        rootHpx = viewHpx
+        Box(
+            Modifier.fillMaxSize().clipToBounds()
+                .pointerInput(listState) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var downByButton = false
+                        var firstEvent = true
+                        var engaged = false
+                        var dy = 0f
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (firstEvent) {
+                                firstEvent = false
+                                downByButton = ch.isConsumed
+                            }
+                            if (!ch.pressed) break
+                            dy = ch.position.y - down.position.y
+                            if (!engaged && !downByButton &&
+                                dy > 12.dp.toPx() &&
+                                listState.firstVisibleItemIndex == 0 &&
+                                listState.firstVisibleItemScrollOffset <= 4.dp.roundToPx()
+                            ) {
+                                engaged = true
+                                dragEngaged = true
+                            }
+                            if (engaged) {
+                                val d = maxOf(0f, dy)
+                                scope.launch {
+                                    dragA.snapTo(d)
+                                    ratioA.snapTo(maxOf(0.28f, 1f - d / viewHpx))
+                                }
+                            }
+                        }
+                        if (engaged) {
+                            if (dragA.value > 90.dp.toPx()) {
+                                gestureClosing = true
+                                scope.launch {
+                                    launch { dragA.animateTo(viewHpx, tween(360, easing = DetailEase)) }
+                                    launch { ratioA.animateTo(0f, tween(300, easing = CssEase)) }
+                                    delay(290)
+                                    dragEngaged = false
+                                    NativeBookEngine.closeDetail()
+                                }
+                            } else {
+                                scope.launch {
+                                    launch { dragA.animateTo(0f, tween(400, easing = DetailEase)) }
+                                    launch { ratioA.animateTo(1f, tween(280, easing = CssEase)) }
+                                    delay(410)
+                                    dragEngaged = false
+                                }
+                            }
+                        }
+                    }
+                }
+        ) {
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer {
+                    translationY = (1f - enterT.value) * 0.10f * viewHpx + dragA.value
+                    alpha = enterA.value
+                }
+                .background(Color(0xFF0C0C0E))
+        ) {
         // 模糊墙：照音乐详情页（封面放大模糊＋压暗）
         val wallBmp = CoverBitmap(book.cover, full = true)
         if (wallBmp != null && android.os.Build.VERSION.SDK_INT >= 31) {
@@ -760,9 +884,9 @@ private fun BookDetail(
         }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
         Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.height(topInset))
             LazyColumn(
                 Modifier.weight(1f),
+                userScrollEnabled = !dragEngaged,
                 state = listState,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 150.dp)
             ) {
@@ -804,7 +928,7 @@ private fun BookDetail(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 30.dp)
                         )
                     }
-                    else -> items(shown, key = { it.idx }) { ch ->
+                    else -> items(shownCh, key = { it.idx }) { ch ->
                         val isPlaying = playingIdx == ch.idx
                         val isShelf = shelf?.chapterIdx == ch.idx
                         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -850,6 +974,21 @@ private fun BookDetail(
                     }
                 }
             }
+        }
+    }
+            // grab 横线：36×5 白 28%，随滚动上移（照音乐详情页）
+            val safeTop = WindowInsets.statusBars
+                .let { with(density) { it.getTop(density).toDp() } }
+            val scrollOff = if (listState.firstVisibleItemIndex == 0) {
+                with(density) { listState.firstVisibleItemScrollOffset.toDp() }
+            } else 400.dp
+            Box(
+                Modifier.align(Alignment.TopCenter)
+                    .offset(y = (10.dp + safeTop + 8.dp) - scrollOff)
+                    .size(width = 36.dp, height = 5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color.White.copy(alpha = 0.28f))
+            )
         }
     }
 }
@@ -943,17 +1082,6 @@ private fun BookHero(book: BookItem, shelf: ShelfEntry?, accent: Color) {
                         )
                     )
                 )
-        )
-        Text(
-            "‹ 返回", color = Color.White, fontSize = 16.sp,
-            modifier = Modifier.align(Alignment.TopStart)
-                .padding(start = 14.dp, top = 6.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { NativeBookEngine.closeDetail() }
-                .padding(horizontal = 6.dp, vertical = 4.dp)
         )
         Column(
             Modifier.fillMaxSize()

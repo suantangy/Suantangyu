@@ -232,7 +232,7 @@ object NativeBookStore {
 }
 
 object NativeBookEngine {
-    private const val BASE = "https://laopaoaappi.oobyvy.vip/api/h5/listening"
+    private const val BASE = "https://tingyoufm.com/listening-api"
     private const val UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
@@ -249,8 +249,8 @@ object NativeBookEngine {
                 c.setRequestProperty("User-Agent", UA)
                 c.setRequestProperty("accept", "application/json")
                 c.setRequestProperty("content-type", "application/json")
-                c.setRequestProperty("origin", "https://tingyou.fm")
-                c.setRequestProperty("referer", "https://tingyou.fm/")
+                c.setRequestProperty("origin", "https://tingyoufm.com")
+                c.setRequestProperty("referer", "https://tingyoufm.com/listening")
                 c.setRequestProperty("x-listening-session", session)
                 c.setRequestProperty("x-listening-timezone", "Asia/Shanghai")
                 if (method == "POST" && body != null) {

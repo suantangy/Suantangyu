@@ -763,6 +763,8 @@ object NativeSetEngine {
                     "aiSave" -> {
                         persistAiInputs()
                         overlay = ""
+                        // cheng 2026-12-29：开关开着时保存配置马上生成；没开不自动开、不提示
+                        if (NativeAi.isOn()) try { NativeHomeEngine.reloadAi() } catch (_: Exception) {}
                         push()
                     }
                     "aiTest" -> {

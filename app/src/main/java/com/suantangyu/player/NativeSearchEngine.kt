@@ -410,32 +410,8 @@ object NativeSearchEngine {
         return out
     }
 
-    private fun searchQQ(kw: String, page: Int = 1): List<JSONObject> {
-        if (kw.isEmpty()) return emptyList()
-        // 1) JSONP
-        try {
-            val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + enc(kw) +
-                "&format=jsonp&p=" + page + "&n=30&new_json=1&cr=1&g_tk=5381&aggr=1&catZhida=1&t=0"
-            val data = jsonp(url, 12)
-            val raw = arrToList(
-                data?.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("list")
-                    ?: data?.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("itemlist")
-            )
-            val list = raw.mapNotNull { normSong(it) }
-            if (list.isNotEmpty()) return list
-        } catch (_: Exception) {
-        }
-        // 2) 直连 JSON
-        try {
-            val u2 = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + enc(kw) +
-                "&format=json&p=" + page + "&n=30&new_json=1&cr=1&t=0"
-            val d2 = parseBody(getText(u2, mapOf("Referer" to "https://y.qq.com/"), 5))
-            val raw2 = arrToList(d2?.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("list"))
-            return raw2.mapNotNull { normSong(it) }
-        } catch (_: Exception) {
-        }
-        return emptyList()
-    }
+    // QQ 搜索统一走 AqData 新接口（cheng 2026-12-29），删本地老接口副本
+    private fun searchQQ(kw: String, page: Int = 1): List<JSONObject> = AqData.searchQQ(kw, page)
 
     private fun searchNetease(kw: String, page: Int = 1): List<JSONObject> {
         if (kw.isEmpty()) return emptyList()

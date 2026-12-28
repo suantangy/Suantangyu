@@ -227,7 +227,7 @@ class SearchPal(dark: Boolean) {
     val label2 = if (dark) Color(0x99EBEBF5) else Color(0xB83C3C43)
     val label3 = if (dark) Color(0x73EBEBF5) else Color(0x8C3C3C43)
     val separator = if (dark) Color(0x26FFFFFF) else Color(0x2E3C3C43)
-    val fieldBg = if (dark) Color(0xFF39393D) else Color(0xFFEAEAED)
+    val fieldBg = if (dark) Color(0xFF3D3D41) else Color(0xFFE6E6E9)
 }
 
 private val SEARCH_PINK = Color(0xFFFA2D48)

@@ -767,7 +767,7 @@ fun NativeDramaRoot() {
                 Box(
                     Modifier.fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(120, 120, 128).copy(alpha = if (NativeDockStore.dark) 0.26f else 0.14f))
+                        .background(Color(120, 120, 128).copy(alpha = if (NativeDockStore.dark) 0.25f else 0.13f))
                         .height(44.57.dp).padding(horizontal = 14.dp)
                 ) {
                     androidx.compose.foundation.Canvas(

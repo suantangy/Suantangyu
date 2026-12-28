@@ -440,10 +440,7 @@ if (inflight[plat] === fut) inflight.remove(plat)
 }
 }
 
-private fun pickPrompt(sub: List<Cand>, n: Int): String {
-val lt = sub.mapIndexed { i, s ->
-(i + 1).toString() + ".《" + s.name + "》- " + s.artist.ifEmpty { "未知"}
-}.joinToString("\n")
+private fun tasteText(): String {
 val taste = StringBuilder()
 try {
 for (key in listOf("aq_fav", "aq_recent")) {
@@ -458,146 +455,53 @@ taste.append("《").append(nm).append("》- ").append(o.optString("artist", "").
 }
 }
 } catch (_: Exception) { }
-val tastePart = if (taste.isNotEmpty()) "用户喜欢和最近听的歌（按这个口味挑）：\n" + taste.toString() + "\n" else ""
-return tastePart + "以下是今天各音乐平台热歌榜、网络热歌榜真实上榜的歌曲清单（共" + sub.size + "首），每行一首：\n" + lt +
-"\n\n请严格从上面清单中挑选" + n + "首你最推荐的热门歌曲，按推荐度从高到低排序。" +
-"只返回JSON数组，不要返回其他任何内容，绝不编造清单之外的歌曲。格式：[{\"name\":\"歌名\",\"artist\":\"歌手\"},...]"
+return taste.toString()
 }
 
 private fun genRun(plat: String, onHead: ((List<JSONObject>, List<JSONObject>) -> Unit)?): List<JSONObject> {
-val target = 20
-var pool: List<JSONObject> = try {
-fetchAiHotPool()
-} catch (_: Exception) {
-emptyList()
-}
-if (pool.size < 60) {
+// cheng 2026-12-29 定简单版：不要热歌榜候选。口味喂 AI 直接推荐 30 首，
+// 逐首在当前平台核对，核对上的取前 20 上卡，不补。
+val taste = tasteText()
+val prompt = (if (taste.isNotEmpty()) "用户喜欢和最近听的歌（按这个口味推荐）：\n" + taste + "\n" else "") +
+"请按上面的口味推荐30首歌，按推荐度从高到低排序。不要推荐上面已经列出的歌。" +
+"只返回JSON数组，不要返回其他任何内容。格式：[{\"name\":\"歌名\",\"artist\":\"歌手\"},...]"
+val msgs = JSONArray().put(JSONObject().put("role", "user").put("content", prompt))
+val picks = parseAiJson(NativeAi.chat(msgs))
+if (picks.isEmpty()) throw NativeAi.AiException("AI请求失败，请检查 AI配置")
+val slots = arrayOfNulls<JSONObject>(picks.size)
+val ptr = AtomicInteger(0)
+val workers = (0 until 8).map {
+NativeAi.io.submit(Callable {
+while (true) {
+val i = ptr.getAndIncrement()
+if (i >= picks.size) break
+val x = picks[i]
+val name = x.optString("name", ""); if (name.isEmpty()) continue
 try {
-val extra = fetchAiBackupPool(pool)
-if (extra.isNotEmpty()) pool = pool + extra
-} catch (_: Exception) {
+val res = searchPlatStrict(plat, name + " " + x.optString("artist", ""))
+val hit = pickAiBestMatch(res, name, x.optString("artist", ""))
+if (hit != null) {
+val hs = hit.optString("source", "")
+if (hs.isEmpty() || hs == plat) slots[i] = hit
 }
+} catch (_: Exception) { }
 }
-if (pool.isEmpty()) throw NativeAi.AiException("榜单获取失败")
-var cands = verifyPool(pool, plat)
-if (cands.size < 48) {
-try {
-cands = topUpCands(plat, cands)
-} catch (_: Exception) {
+})
 }
-}
-if (cands.isEmpty()) throw NativeAi.AiException("本平台暂无可推荐歌曲")
-val prevSongs = prevGet(plat)
-
-var aiOk = false
-var aiErr = ""
-fun aiPick(sub: List<Cand>, n: Int): List<JSONObject> {
-return try {
-val msgs = JSONArray().put(
-JSONObject().put("role", "user").put("content", pickPrompt(sub, n))
-)
-val arr = parseAiJson(NativeAi.chat(msgs))
-if (arr.isNotEmpty()) aiOk = true
-arr
-} catch (e: Exception) {
-aiErr = e.message?: ""
-emptyList()
-}
-}
-fun mapPicks(picks: List<JSONObject>, used: HashSet<String>): List<JSONObject> {
+for (w in workers) try { w.get(60, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Exception) { }
+val seen = HashSet<String>()
 val out = ArrayList<JSONObject>()
-for (x in picks) {
-val name = x.optString("name", "")
-if (name.isEmpty()) continue
-val nx = nrm(name)
-val ax = nrm(x.optString("artist", ""))
-var found: Cand? = null
-for (c in cands) {
-if (used.contains(freshKey(c.song))) continue
-if (nrm(c.name) == nx && (ax.isEmpty() || nrm(c.artist) == ax)) {
-found = c; break
+for (sng in slots) {
+if (sng == null) continue
+val k = freshKey(sng)
+if (seen.contains(k)) continue
+seen.add(k); out.add(sng)
+if (out.size >= 20) break
 }
-}
-if (found == null) {
-for (c in cands) {
-if (used.contains(freshKey(c.song))) continue
-if (nrm(c.name) == nx) {
-found = c; break
-}
-}
-}
-if (found!= null) {
-used.add(freshKey(found.song))
-out.add(found.song)
-}
-}
+if (out.isEmpty()) throw NativeAi.AiException("本平台暂无可推荐歌曲")
+try { onHead?.invoke(out.take(5), ArrayList(out)) } catch (_: Exception) { }
+cacheSet(plat, out)
 return out
-}
-fun fillFromCands(list: MutableList<JSONObject>, used: HashSet<String>, upto: Int) {
-for (c in cands) {
-if (list.size >= upto) break
-val k = freshKey(c.song)
-if (!used.contains(k)) {
-used.add(k)
-list.add(c.song)
-}
-}
-}
-
-val half = (cands.size + 1) / 2
-val f1 = NativeAi.io.submit(Callable { aiPick(cands.subList(0, half), 10)})
-val f2 = NativeAi.io.submit(Callable { aiPick(cands.subList(half, cands.size), 10)})
-var headPicks: List<JSONObject> = try {
-f1.get(200, java.util.concurrent.TimeUnit.SECONDS)
-} catch (_: Exception) {
-emptyList()
-}
-var tailFut: Future<List<JSONObject>>? = f2
-if (headPicks.isEmpty()) {
-headPicks = try {
-f2.get(200, java.util.concurrent.TimeUnit.SECONDS)
-} catch (_: Exception) {
-emptyList()
-}
-tailFut = null
-}
-if (headPicks.isEmpty() &&!aiOk) {
-throw NativeAi.AiException(
-if (aiErr.isNotEmpty()) "AI调用失败: " + aiErr.take(80) else "AI请求失败，请检查 AI配置"
-)
-}
-val used = HashSet<String>()
-var prov = ArrayList(mapPicks(headPicks, used))
-fillFromCands(prov, used, 10)
-prov = ArrayList(applyFreshTop5(prov, cands, prevSongs))
-used.clear()
-for (s in prov) used.add(freshKey(s))
-try {
-onHead?.invoke(prov.take(5), ArrayList(prov))
-} catch (_: Exception) {
-}
-val r2: List<JSONObject> = if (tailFut!= null) {
-try {
-tailFut.get(200, java.util.concurrent.TimeUnit.SECONDS)
-} catch (_: Exception) {
-emptyList()
-}
-} else emptyList()
-val full0 = ArrayList(prov)
-full0.addAll(mapPicks(r2, used))
-val seenF = HashSet<String>()
-val ded = ArrayList<JSONObject>()
-for (s in full0) {
-val k = freshKey(s)
-if (!seenF.contains(k)) {
-seenF.add(k)
-ded.add(s)
-}
-}
-fillFromCands(ded, used, target)
-val full = applyFreshBody(ded, cands, prevSongs)
-cacheSet(plat, full)
-return full
 }
 
 // ---------------- 预生成（本站优先、其余后台慢备） ----------------

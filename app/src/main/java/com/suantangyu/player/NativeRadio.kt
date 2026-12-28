@@ -349,7 +349,7 @@ object NativeRadioEngine {
 private class RadioPal(dark: Boolean) {
     val bg = if (dark) Color(0xFF000000) else Color(0xFFF3F3F6)
     val card = if (dark) Color(0xFF1C1C1E) else Color(0xFFFAFAFC)
-    val fill = if (dark) Color(0xFF2C2C2E) else Color(0xFFEEEEEF)
+    val fill = Color(120, 120, 128).copy(alpha = if (dark) 0.24f else 0.12f)
     val label = if (dark) Color(0xFFF5F5F7) else Color(0xFF1C1C1E)
     val label2 = if (dark) Color(0x99EBEBF5) else Color(0xB83C3C43)
     val label3 = if (dark) Color(0x73EBEBF5) else Color(0x8C3C3C43)

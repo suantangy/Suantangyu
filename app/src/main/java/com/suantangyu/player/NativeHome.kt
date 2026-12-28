@@ -776,7 +776,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                             Row(
                                 Modifier
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0x1F787880))
+                                    .background(if (pal.bg == Color.Black) Color(0xFF3D3D41) else Color(0xFFE8E8EB))
                                     .padding(2.dp),
                                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
                             ) {

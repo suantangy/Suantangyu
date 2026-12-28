@@ -342,8 +342,9 @@ object AqData {
         return ("zzc" + pick(p1) + b64 + pick(p2)).lowercase()
     }
 
-    fun searchQQ(kw: String, page: Int = 1): List<JSONObject> {
-        if (kw.isEmpty()) return emptyList()
+    /** QQ 签名搜索原始 body（type: 0歌 1歌手 2专辑 3歌单） */
+    fun qqSignedBody(kw: String, type: Int, page: Int = 1, n: Int = 30): JSONObject? {
+        if (kw.isEmpty()) return null
         val comm = JSONObject()
             .put("_channelid", "0").put("_os_version", "6.2.9200-2")
             .put("ct", "19").put("cv", "2151")
@@ -353,9 +354,9 @@ object AqData {
             .put("tmeAppID", "qqmusic").put("tmeLoginType", 0)
             .put("uin", "0").put("wid", "7223299733393904640")
         val param = JSONObject()
-            .put("grp", 1).put("num_per_page", 30).put("page_num", page)
+            .put("grp", 1).put("num_per_page", n).put("page_num", page)
             .put("query", kw).put("remoteplace", "txt.newclient.top")
-            .put("search_type", 0)
+            .put("search_type", type)
             .put("searchid", (1..32).map { "0123456789ABCDEF".random() }.joinToString(""))
         val reqObj = JSONObject()
             .put("module", "music.search.SearchCgiService")
@@ -370,17 +371,19 @@ object AqData {
                 )
                 if (r.status !in 200..299) continue
                 val d = parseBody(r.bodyText) ?: continue
-                val list = arrToList(
-                    d.optJSONObject("music.search.SearchCgiService")
-                        ?.optJSONObject("data")?.optJSONObject("body")
-                        ?.optJSONObject("song")?.optJSONArray("list")
-                )
-                val out = list.mapNotNull { normSong(it) }
-                if (out.isNotEmpty()) return out
+                val b = d.optJSONObject("music.search.SearchCgiService")
+                    ?.optJSONObject("data")?.optJSONObject("body")
+                if (b != null) return b
             } catch (_: Exception) {
             }
         }
-        return emptyList()
+        return null
+    }
+
+    fun searchQQ(kw: String, page: Int = 1): List<JSONObject> {
+        val body = qqSignedBody(kw, 0, page) ?: return emptyList()
+        val list = arrToList(body.optJSONObject("song")?.optJSONArray("list"))
+        return list.mapNotNull { normSong(it) }
     }
 
     fun searchNetease(kw: String, page: Int = 1): List<JSONObject> {
@@ -753,26 +756,17 @@ object AqData {
         } catch (_: Exception) {
         }
         try {
-            val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + enc(kw) +
-                "&format=jsonp&p=1&n=20&new_json=1&cr=1&t=0"
-            val data = jsonp(url, 10)
-            val zh = data?.optJSONObject("data")?.optJSONObject("zhida")?.optJSONObject("zhida_singer")
-            if (zh != null) {
-                val z = JSONObject()
-                z.put("singerMID", zh.optString("singerMID", ""))
-                z.put("singerName", zh.optString("singerName", ""))
-                z.put("singerPic", zh.optString("singerPic", ""))
-                z.put("songNum", zh.optInt("songNum", 0))
-                z.put("albumNum", zh.optInt("albumNum", 0))
-                push(normSinger(z))
+            val body = qqSignedBody(kw, 1, 1, 20)
+            for (sg in arrToList(body?.optJSONObject("singer")?.optJSONArray("list"))) {
+                push(normSinger(sg))
             }
-            val songs = arrToList(data?.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("list"))
-            for (s in songs) {
-                for (sg in arrToList(s.optJSONArray("singer"))) {
+            // 歌曲里的歌手补齐
+            for (song in searchQQ(kw)) {
+                val nm = song.optString("artist", "")
+                if (nm.isNotEmpty() && nm != "未知") {
                     val z = JSONObject()
-                    z.put("mid", sg.optString("mid", "").ifEmpty { sg.optString("singerMID", "") })
-                    z.put("name", sg.optString("name", "").ifEmpty { sg.optString("singerName", "") })
-                    z.put("singerPic", sg.optString("pic", ""))
+                    z.put("name", nm)
+                    z.put("singerPic", song.optString("cover", ""))
                     push(normSinger(z))
                 }
             }
@@ -1062,39 +1056,9 @@ object AqData {
             pushAll(arrToList(data.optJSONObject("songlist")?.optJSONArray("list") ?: data.optJSONObject("songlist")?.optJSONArray("itemlist")))
             pushAll(arrToList(data.optJSONObject("playlist")?.optJSONArray("list") ?: data.optJSONObject("playlist")?.optJSONArray("itemlist")))
         }
-        fun musicuSearch(methodName: String, mobile: Boolean): Future<*> = io.submit {
-            val comm = if (mobile) {
-                "{\"ct\":11,\"cv\":10030020,\"g_tk\":5381,\"uin\":\"0\",\"format\":\"json\",\"platform\":\"h5\",\"needNewCode\":1}"
-            } else {
-                "{\"ct\":24,\"cv\":0,\"g_tk\":5381,\"uin\":\"0\",\"format\":\"json\",\"platform\":\"yqq.json\"}"
-            }
-            val payload = "{\"comm\":" + comm + ",\"req_1\":{\"method\":\"" + methodName +
-                "\",\"module\":\"music.search.SearchCgiService\",\"param\":{\"grp\":1,\"num_per_page\":30,\"page_num\":1,\"query\":" +
-                JSONObject.quote(kw) + ",\"search_type\":3,\"highlight\":0,\"nqc_flag\":0,\"searchid\":\"" +
-                System.currentTimeMillis() + (Math.random() * 1e6).toInt() + "\"}}}"
-            val url = "https://u.y.qq.com/cgi-bin/musicu.fcg?data=" + enc(payload)
-            harvest(jsonp(url, 10))
-        }
-        // 三路并行、整体 2.8 秒封顶（网页 Promise.race 同款）
-        val f1 = io.submit {
-            harvest(
-                jsonp(
-                    "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + enc(kw) +
-                        "&format=jsonp&p=1&n=30&new_json=1&cr=1&aggr=1&catZhida=1&t=3&g_tk=5381", 8
-                )
-            )
-        }
-        val f2 = musicuSearch("DoSearchForQQMusicMobile", true)
-        val f3 = musicuSearch("DoSearchForQQMusicDesktop", false)
-        // 三路谁先回来够数就走，不等最慢那路（原等满三路/2.8秒，换一批明显慢）
         try {
-            val deadline = System.currentTimeMillis() + 2800
-            while (System.currentTimeMillis() < deadline) {
-                val n = synchronized(out) { out.size }
-                if (n >= 12) break
-                if (f1.isDone && f2.isDone && f3.isDone) break
-                Thread.sleep(50)
-            }
+            val body = qqSignedBody(kw, 3, 1, 30)
+            pushAll(arrToList(body?.optJSONObject("songlist")?.optJSONArray("list")))
         } catch (_: Exception) {
         }
         return synchronized(out) { ArrayList(out) }
@@ -1348,17 +1312,12 @@ object AqData {
         } catch (_: Exception) {
         }
         try {
-            val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + enc(kw) +
-                "&format=jsonp&p=1&n=20&new_json=1&cr=1&t=8"
-            val data = jsonp(url, 10)
-            val list = arrToList(
-                data?.optJSONObject("data")?.optJSONObject("album")?.optJSONArray("list")
-                    ?: data?.optJSONObject("data")?.optJSONObject("album")?.optJSONArray("itemlist")
-            )
+            val body = qqSignedBody(kw, 2, 1, 20)
+            val list = arrToList(body?.optJSONObject("album")?.optJSONArray("list"))
             for (a in list) {
-                val mid = a.optString("albumMID", "").ifEmpty { a.optString("albumMid", "") }
-                    .ifEmpty { a.optString("mid", "") }.ifEmpty { a.optString("album_mid", "") }
-                val name = stripEm(a.optString("albumName", "").ifEmpty { a.optString("name", "") })
+                val mid = a.optString("mid", "").ifEmpty { a.optString("albumMID", "") }
+                    .ifEmpty { a.optString("albumMid", "") }
+                val name = stripEm(a.optString("name", "").ifEmpty { a.optString("albumName", "") })
                 var singer = ""
                 val sl = a.optJSONArray("singer_list") ?: a.optJSONArray("singer")
                 if (sl != null) {
@@ -1371,8 +1330,7 @@ object AqData {
                     singer = parts.joinToString(" / ")
                 }
                 if (singer.isEmpty()) singer = a.optString("singerName", "").ifEmpty { a.optString("singer", "") }
-                var pic = a.optString("albumPic", "").ifEmpty { a.optString("pic", "") }
-                    .ifEmpty { a.optString("albumPic50", "") }
+                var pic = a.optString("pic", "").ifEmpty { a.optString("albumPic", "") }
                 if (pic.isEmpty() && mid.isNotEmpty()) pic = coverUrl(mid)
                 val o = JSONObject()
                 o.put("mid", mid); o.put("name", name)

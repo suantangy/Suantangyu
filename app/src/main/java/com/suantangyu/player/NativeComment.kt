@@ -283,24 +283,16 @@ fun fetchCommentsPage(
             }
             if (songId.isEmpty() && song.optString("name", "").isNotEmpty()) {
                 try {
-                    val q = AqData.enc(song.optString("name", "") + " " + song.optString("artist", ""))
-                    val su = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + q +
-                        "&format=json&p=1&n=5&new_json=1&cr=1&t=0"
-                    val sd = httpJson(su)
-                    val sList = sd.optJSONObject("data")?.optJSONObject("song")
-                        ?.optJSONArray("list")
-                    if (sList != null) {
-                        for (i in 0 until sList.length()) {
-                            val it = sList.optJSONObject(i) ?: continue
-                            val m = it.optString("mid", "").ifEmpty { it.optString("songmid", "") }
-                            if (m == mid && it.opt("id") != null) {
-                                songId = it.opt("id").toString()
-                                break
-                            }
+                    val list = AqData.searchQQ(song.optString("name", "") + " " + song.optString("artist", ""))
+                    for (it in list) {
+                        val m = it.optString("songmid", "").ifEmpty { it.optString("mid", "") }
+                        if (m == mid && it.optString("songid", "").isNotEmpty()) {
+                            songId = it.optString("songid", "")
+                            break
                         }
-                        if (songId.isEmpty() && sList.length() > 0) {
-                            songId = sList.optJSONObject(0)?.opt("id")?.toString() ?: ""
-                        }
+                    }
+                    if (songId.isEmpty() && list.isNotEmpty()) {
+                        songId = list[0].optString("songid", "")
                     }
                 } catch (_: Exception) {
                 }

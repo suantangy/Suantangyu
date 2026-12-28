@@ -547,21 +547,7 @@ object LxResolver {
             .ifEmpty { song.optString("singer") }
         val kw = (song.optString("name") + " " + singer).trim()
         if (kw.isEmpty()) return null
-        val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" +
-            enc(kw) + "&format=json&p=1&n=10&new_json=1&cr=1&t=0"
-        val data = try {
-            LxHttp.fetchJson(
-                url,
-                headers = mapOf("Referer" to "https://y.qq.com/"),
-                timeoutSec = 5
-            )
-        } catch (_: Exception) {
-            null
-        } ?: return null
-        val list = data.optJSONObject("data")?.optJSONObject("song")
-            ?.optJSONArray("list") ?: return null
-        for (i in 0 until list.length()) {
-            val item = list.optJSONObject(i) ?: continue
+        for (item in AqData.searchQQ(kw)) {
             val built = buildQqDescriptor(item)
             if (built != null) return built
         }
@@ -581,9 +567,10 @@ object LxResolver {
                 if (sn.isNotEmpty()) names.add(sn)
             }
         }
-        val artistStr = names.joinToString("/")
+        var artistStr = names.joinToString("/")
+        if (artistStr.isEmpty()) artistStr = item.optString("artist").ifEmpty { item.optString("singer") }
         val amid = item.optString("albummid")
-        val album = item.optString("albumname")
+        val album = item.optString("albumname").ifEmpty { item.optString("album") }
         val cover = if (amid.isNotEmpty()) {
             "https://y.gtimg.cn/music/photo_new/T002R300x300M000" + amid + ".jpg"
         } else {

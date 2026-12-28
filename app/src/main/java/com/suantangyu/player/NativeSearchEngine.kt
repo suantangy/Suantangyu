@@ -767,49 +767,7 @@ object NativeSearchEngine {
         return out
     }
 
-    private fun searchSingersQQ(kw: String): List<JSONObject> {
-        val seen = HashSet<String>()
-        val out = ArrayList<JSONObject>()
-        fun push(sg: JSONObject?) {
-            if (sg == null || sg.optString("name", "").isEmpty()) return
-            val k = sg.optString("mid", "") + "|" + sg.optString("name", "")
-            if (seen.contains(k)) return
-            seen.add(k)
-            if (sg.optString("source", "").isEmpty()) sg.put("source", "qq")
-            out.add(sg)
-        }
-        try {
-            smartbox(kw).first.forEach { push(it) }
-        } catch (_: Exception) {
-        }
-        try {
-            val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + enc(kw) +
-                "&format=jsonp&p=1&n=20&new_json=1&cr=1&t=0"
-            val data = jsonp(url, 10)
-            val zh = data?.optJSONObject("data")?.optJSONObject("zhida")?.optJSONObject("zhida_singer")
-            if (zh != null) {
-                val z = JSONObject()
-                z.put("singerMID", zh.optString("singerMID", ""))
-                z.put("singerName", zh.optString("singerName", ""))
-                z.put("singerPic", zh.optString("singerPic", ""))
-                z.put("songNum", zh.optInt("songNum", 0))
-                z.put("albumNum", zh.optInt("albumNum", 0))
-                push(normSinger(z))
-            }
-            val songs = arrToList(data?.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("list"))
-            for (s in songs) {
-                for (sg in arrToList(s.optJSONArray("singer"))) {
-                    val z = JSONObject()
-                    z.put("mid", sg.optString("mid", "").ifEmpty { sg.optString("singerMID", "") })
-                    z.put("name", sg.optString("name", "").ifEmpty { sg.optString("singerName", "") })
-                    z.put("singerPic", sg.optString("pic", ""))
-                    push(normSinger(z))
-                }
-            }
-        } catch (_: Exception) {
-        }
-        return out
-    }
+    private fun searchSingersQQ(kw: String): List<JSONObject> = AqData.searchSingersQQ(kw)
 
     private fun searchSingersNetease(kw: String): List<JSONObject> {
         val hdr = mapOf("Referer" to "https://music.163.com/")
@@ -1069,66 +1027,7 @@ object NativeSearchEngine {
         return out
     }
 
-    private fun searchPlaylistsQQ(kw: String): List<JSONObject> {
-        val out = ArrayList<JSONObject>()
-        val seen = HashSet<String>()
-        fun pushAll(arr: List<JSONObject>) {
-            for (p in arr) {
-                val n = normPlaylist(p) ?: continue
-                val id = n.optString("id", "")
-                if (id.isEmpty() || seen.contains(id)) continue
-                n.put("source", "qq")
-                seen.add(id)
-                out.add(n)
-            }
-        }
-        fun harvest(d: JSONObject?) {
-            if (d == null) return
-            pushAll(digPlaylistRaw(d))
-            val data = d.optJSONObject("data") ?: d
-            pushAll(arrToList(data.optJSONObject("diss")?.optJSONArray("list") ?: data.optJSONObject("diss")?.optJSONArray("itemlist")))
-            pushAll(arrToList(data.optJSONObject("songlist")?.optJSONArray("list") ?: data.optJSONObject("songlist")?.optJSONArray("itemlist")))
-            pushAll(arrToList(data.optJSONObject("playlist")?.optJSONArray("list") ?: data.optJSONObject("playlist")?.optJSONArray("itemlist")))
-        }
-        fun musicuSearch(methodName: String, mobile: Boolean): Future<*> = io.submit {
-            val comm = if (mobile) {
-                "{\"ct\":11,\"cv\":10030020,\"g_tk\":5381,\"uin\":\"0\",\"format\":\"json\",\"platform\":\"h5\",\"needNewCode\":1}"
-            } else {
-                "{\"ct\":24,\"cv\":0,\"g_tk\":5381,\"uin\":\"0\",\"format\":\"json\",\"platform\":\"yqq.json\"}"
-            }
-            val payload = "{\"comm\":" + comm + ",\"req_1\":{\"method\":\"" + methodName +
-                "\",\"module\":\"music.search.SearchCgiService\",\"param\":{\"grp\":1,\"num_per_page\":30,\"page_num\":1,\"query\":" +
-                JSONObject.quote(kw) + ",\"search_type\":3,\"highlight\":0,\"nqc_flag\":0,\"searchid\":\"" +
-                System.currentTimeMillis() + (Math.random() * 1e6).toInt() + "\"}}}"
-            val url = "https://u.y.qq.com/cgi-bin/musicu.fcg?data=" + enc(payload)
-            harvest(jsonp(url, 10))
-        }
-        // 三路并行、整体 2.8 秒封顶（网页 Promise.race 同款）
-        val f1 = io.submit {
-            harvest(
-                jsonp(
-                    "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + enc(kw) +
-                        "&format=jsonp&p=1&n=30&new_json=1&cr=1&aggr=1&catZhida=1&t=3&g_tk=5381", 8
-                )
-            )
-        }
-        val f2 = musicuSearch("DoSearchForQQMusicMobile", true)
-        val f3 = musicuSearch("DoSearchForQQMusicDesktop", false)
-        try {
-            val deadline = System.currentTimeMillis() + 2800
-            for (f in listOf(f1, f2, f3)) {
-                val left = deadline - System.currentTimeMillis()
-                if (left <= 0) break
-                try {
-                    f.get(left, TimeUnit.MILLISECONDS)
-                } catch (_: Exception) {
-                    break
-                }
-            }
-        } catch (_: Exception) {
-        }
-        return out
-    }
+    private fun searchPlaylistsQQ(kw: String): List<JSONObject> = AqData.searchPlaylistsQQ(kw)
 
     private fun searchPlaylistsNetease(kw: String): List<JSONObject> {
         val hdr = mapOf("Referer" to "https://music.163.com/")
@@ -1361,67 +1260,7 @@ object NativeSearchEngine {
         return out
     }
 
-    private fun searchAlbumsQQ(kw: String): List<JSONObject> {
-        val seen = HashSet<String>()
-        val out = ArrayList<JSONObject>()
-        fun push(a: JSONObject?) {
-            if (a == null || a.optString("name", "").isEmpty()) return
-            val k = a.optString("mid", "") + "|" + a.optString("name", "")
-            if (seen.contains(k)) return
-            seen.add(k)
-            if (a.optString("source", "").isEmpty()) a.put("source", "qq")
-            a.put("type", "album")
-            out.add(a)
-        }
-        try {
-            smartbox(kw).second.forEach { push(it) }
-        } catch (_: Exception) {
-        }
-        try {
-            val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + enc(kw) +
-                "&format=jsonp&p=1&n=20&new_json=1&cr=1&t=8"
-            val data = jsonp(url, 10)
-            val list = arrToList(
-                data?.optJSONObject("data")?.optJSONObject("album")?.optJSONArray("list")
-                    ?: data?.optJSONObject("data")?.optJSONObject("album")?.optJSONArray("itemlist")
-            )
-            for (a in list) {
-                val mid = a.optString("albumMID", "").ifEmpty { a.optString("albumMid", "") }
-                    .ifEmpty { a.optString("mid", "") }.ifEmpty { a.optString("album_mid", "") }
-                val name = stripEm(a.optString("albumName", "").ifEmpty { a.optString("name", "") })
-                var singer = ""
-                val sl = a.optJSONArray("singer_list") ?: a.optJSONArray("singer")
-                if (sl != null) {
-                    val parts = ArrayList<String>()
-                    for (i in 0 until sl.length()) {
-                        val x = sl.optJSONObject(i) ?: continue
-                        val n = x.optString("name", "").ifEmpty { x.optString("singerName", "") }
-                        if (n.isNotEmpty()) parts.add(n)
-                    }
-                    singer = parts.joinToString(" / ")
-                }
-                if (singer.isEmpty()) singer = a.optString("singerName", "").ifEmpty { a.optString("singer", "") }
-                var pic = a.optString("albumPic", "").ifEmpty { a.optString("pic", "") }
-                    .ifEmpty { a.optString("albumPic50", "") }
-                if (pic.isEmpty() && mid.isNotEmpty()) pic = coverUrl(mid)
-                val o = JSONObject()
-                o.put("mid", mid); o.put("name", name)
-                o.put("cover", if (pic.isNotEmpty()) fixCover(pic.replace(Regex("^http:"), "https:")) else "")
-                o.put("artist", stripEm(singer))
-                o.put("albummid", mid)
-                o.put("source", "qq")
-                push(o)
-            }
-        } catch (_: Exception) {
-        }
-        if (out.isEmpty()) {
-            try {
-                searchAlbumsFromSongs(kw).forEach { push(it) }
-            } catch (_: Exception) {
-            }
-        }
-        return out
-    }
+    private fun searchAlbumsQQ(kw: String): List<JSONObject> = AqData.searchAlbumsQQ(kw)
 
     private fun searchAlbumsNetease(kw: String): List<JSONObject> {
         val hdr = mapOf("Referer" to "https://music.163.com/")

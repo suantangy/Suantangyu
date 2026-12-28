@@ -2317,15 +2317,8 @@ class KeepAliveService : Service() {
     private fun qqSearchReachable(name: String, singer: String): Boolean {
         val kw = (name + " " + singer).trim()
         if (kw.isEmpty()) return true
-        val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" +
-            android.net.Uri.encode(kw) +
-            "&format=json&p=1&n=1&new_json=1&cr=1&t=0"
         return try {
-            LxHttp.fetchJson(
-                url,
-                headers = mapOf("Referer" to "https://y.qq.com/"),
-                timeoutSec = 5
-            ) != null
+            AqData.qqSignedBody(kw, 0, 1, 1) != null
         } catch (_: Exception) {
             false
         }

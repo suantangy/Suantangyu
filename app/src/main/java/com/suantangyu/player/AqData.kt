@@ -327,29 +327,58 @@ object AqData {
         return out
     }
 
+    // QQ 搜索新接口（cheng 2026-12-29 定只留新）：musics.fcg 带 zzcSign 签名，
+    // 老 client_search_cp 已回 500 删除。签名算法照 lxserver tx/utils/crypto。
+    private fun zzcSign(text: String): String {
+        val md = java.security.MessageDigest.getInstance("SHA-1")
+        val hash = md.digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        val p1 = listOf(23, 14, 6, 36, 16, 40, 7, 19)
+        val p2 = listOf(16, 1, 32, 12, 19, 27, 8, 5)
+        val sc = listOf(89, 39, 179, 150, 218, 82, 58, 252, 177, 52, 186, 123, 120, 64, 242, 133, 143, 161, 121, 179)
+        fun pick(idx: List<Int>) = idx.filter { it < hash.length }.map { hash[it] }.joinToString("")
+        val part3 = ByteArray(sc.size) { i -> (sc[i] xor hash.substring(i * 2, i * 2 + 2).toInt(16)).toByte() }
+        val b64 = android.util.Base64.encodeToString(part3, android.util.Base64.NO_WRAP)
+            .replace(Regex("[\\/+=]"), "")
+        return ("zzc" + pick(p1) + b64 + pick(p2)).lowercase()
+    }
+
     fun searchQQ(kw: String, page: Int = 1): List<JSONObject> {
         if (kw.isEmpty()) return emptyList()
-        // 1) JSONP
-        try {
-            val url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + enc(kw) +
-                "&format=jsonp&p=" + page + "&n=30&new_json=1&cr=1&g_tk=5381&aggr=1&catZhida=1&t=0"
-            val data = jsonp(url, 12)
-            val raw = arrToList(
-                data?.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("list")
-                    ?: data?.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("itemlist")
-            )
-            val list = raw.mapNotNull { normSong(it) }
-            if (list.isNotEmpty()) return list
-        } catch (_: Exception) {
-        }
-        // 2) 直连 JSON
-        try {
-            val u2 = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=" + enc(kw) +
-                "&format=json&p=" + page + "&n=30&new_json=1&cr=1&t=0"
-            val d2 = parseBody(getText(u2, mapOf("Referer" to "https://y.qq.com/"), 5))
-            val raw2 = arrToList(d2?.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("list"))
-            return raw2.mapNotNull { normSong(it) }
-        } catch (_: Exception) {
+        val comm = JSONObject()
+            .put("_channelid", "0").put("_os_version", "6.2.9200-2")
+            .put("ct", "19").put("cv", "2151")
+            .put("guid", "1F70E520B2EAA7D25E11760783C53CA9").put("patch", "118")
+            .put("psrf_access_token_expiresAt", 0).put("psrf_qqaccess_token", "")
+            .put("psrf_qqopenid", "").put("psrf_qqunionid", "")
+            .put("tmeAppID", "qqmusic").put("tmeLoginType", 0)
+            .put("uin", "0").put("wid", "7223299733393904640")
+        val param = JSONObject()
+            .put("grp", 1).put("num_per_page", 30).put("page_num", page)
+            .put("query", kw).put("remoteplace", "txt.newclient.top")
+            .put("search_type", 0)
+            .put("searchid", (1..32).map { "0123456789ABCDEF".random() }.joinToString(""))
+        val reqObj = JSONObject()
+            .put("module", "music.search.SearchCgiService")
+            .put("method", "DoSearchForQQMusicDesktop").put("param", param)
+        val body = JSONObject().put("comm", comm).put("music.search.SearchCgiService", reqObj).toString()
+        for (host in listOf("u.y.qq.com", "u6.y.qq.com")) {
+            try {
+                val r = LxHttp.raw(
+                    "https://$host/cgi-bin/musics.fcg?sign=" + zzcSign(body), "POST",
+                    mapOf("User-Agent" to "QQMusic 14090508(android 12)", "Content-Type" to "application/json"),
+                    body, 12
+                )
+                if (r.status !in 200..299) continue
+                val d = parseBody(r.bodyText) ?: continue
+                val list = arrToList(
+                    d.optJSONObject("music.search.SearchCgiService")
+                        ?.optJSONObject("data")?.optJSONObject("body")
+                        ?.optJSONObject("song")?.optJSONArray("list")
+                )
+                val out = list.mapNotNull { normSong(it) }
+                if (out.isNotEmpty()) return out
+            } catch (_: Exception) {
+            }
         }
         return emptyList()
     }

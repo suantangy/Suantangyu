@@ -1183,7 +1183,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                                 }
                             }
                         }
-                        Spacer(Modifier.height(28.dp))
+                        Spacer(Modifier.height(24.dp))
                     }
                 }
                 } "mood" -> {
@@ -1255,7 +1255,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                             }
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
                 }
 } "playlists" -> {
                 item(key = "hotPlHead") {
@@ -1428,7 +1428,7 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                             }
                         }
                         }
-                        Spacer(Modifier.height(28.dp))
+                        Spacer(Modifier.height(24.dp))
                     }
                 }
                 }

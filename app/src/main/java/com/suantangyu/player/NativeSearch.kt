@@ -541,7 +541,7 @@ fun NativeSearchRoot(onAction: (String, String, String) -> Unit) {
                 ) {
                 // —— 搜索框（top 55 = 页顶 51 + margin 4；高 44.57） ——
                 item(key = "field") {
-                  Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp)) {
+                  Box(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
                     Row(
                         Modifier.fillMaxWidth()
                             .height(44.57.dp)

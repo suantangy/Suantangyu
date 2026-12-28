@@ -125,6 +125,10 @@ object NativeDramaStore {
     var loadedOnce = false
     var cursor = ""
     var hasMore by mutableStateOf(false)
+    var baseItems: List<DramaItem> = emptyList()
+    var baseSection = ""
+    var baseCursor = ""
+    var baseHasMore = false
 
     var detail by mutableStateOf<DramaItem?>(null)
     var detailOpen by mutableStateOf(false)
@@ -209,6 +213,14 @@ object NativeDramaEngine {
             st.loading = false; st.err = ""
             return
         }
+        // 清除搜索：留底直接恢复，不上网（cheng 2026-12-28）
+        if (q.isEmpty() && st.baseSection == section && st.baseItems.isNotEmpty()) {
+            st.loading = false; st.err = ""
+            st.items = st.baseItems
+            st.cursor = st.baseCursor
+            st.hasMore = st.baseHasMore
+            return
+        }
         st.loading = true; st.err = ""
         scope.launch {
             try {
@@ -234,6 +246,12 @@ object NativeDramaEngine {
                     st.cursor = page.cursor
                     st.hasMore = page.hasMore
                     st.loadedOnce = true
+                    if (q.isEmpty()) {
+                        st.baseItems = st.items
+                        st.baseSection = section
+                        st.baseCursor = st.cursor
+                        st.baseHasMore = st.hasMore
+                    }
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {

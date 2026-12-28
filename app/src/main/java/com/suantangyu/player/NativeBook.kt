@@ -138,6 +138,9 @@ object NativeBookStore {
     var section by mutableStateOf("hot")
     var page = 1
     var hasMore = true
+    var baseBooks: List<BookItem> = emptyList()
+    var baseSection = ""
+    var baseHasMore = true
     var loadedOnce = false
     var shelf by mutableStateOf<List<ShelfEntry>>(loadShelf())
     var favs by mutableStateOf<List<BookItem>>(loadFavs())
@@ -293,6 +296,14 @@ object NativeBookEngine {
             if (st.cats.size <= 3) io.execute { loadCats() }
             return
         }
+        // 清除搜索：留底直接恢复，不上网（cheng 2026-12-28）
+        if (q.isEmpty() && st.baseSection == section && st.baseBooks.isNotEmpty()) {
+            st.loading = false; st.err = ""
+            st.books = st.baseBooks
+            st.hasMore = st.baseHasMore
+            st.page = 1
+            return
+        }
         io.execute {
             // 分类与书单并行拉（cheng 2026-12-27：第一次加载慢）
             if (st.cats.size <= 3) io.execute { loadCats() }
@@ -306,6 +317,11 @@ object NativeBookEngine {
                     st.books = list.first
                     st.hasMore = list.second
                     st.loadedOnce = true
+                    if (q.isEmpty()) {
+                        st.baseBooks = st.books
+                        st.baseSection = section
+                        st.baseHasMore = st.hasMore
+                    }
                 }
             }
         }

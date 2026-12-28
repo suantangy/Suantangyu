@@ -397,11 +397,29 @@ fun NativeRadioRoot() {
                     .background(Color(120, 120, 128).copy(alpha = if (NativeDockStore.dark) 0.26f else 0.14f))
                     .height(44.57.dp).padding(horizontal = 14.dp)
             ) {
-                Text("⌕", color = pal.label3, fontSize = 18.sp,
-                        modifier = Modifier.align(Alignment.CenterStart))
+                androidx.compose.foundation.Canvas(
+                        Modifier.size(16.dp).align(Alignment.CenterStart)
+                    ) {
+                        val k = size.width / 24f
+                        drawCircle(
+                            color = pal.label3, radius = 7f * k,
+                            center = androidx.compose.ui.geometry.Offset(11f * k, 11f * k),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = 2f * k,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                        )
+                        drawLine(
+                            color = pal.label3,
+                            start = androidx.compose.ui.geometry.Offset(21f * k, 21f * k),
+                            end = androidx.compose.ui.geometry.Offset(16.7f * k, 16.7f * k),
+                            strokeWidth = 2f * k,
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round
+                        )
+                    }
                 if (st.query.isEmpty()) {
-                    Text("搜电台名", color = pal.label3, fontSize = 15.sp,
-                            modifier = Modifier.padding(start = 24.dp))
+                    Text("搜电台名", color = pal.label3, fontSize = 17.sp,
+                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 24.dp))
                 }
                 BasicTextField(
                     value = st.query,
@@ -415,7 +433,7 @@ fun NativeRadioRoot() {
                         }
                     },
                     singleLine = true,
-                    textStyle = TextStyle(color = pal.label, fontSize = 15.sp),
+                    textStyle = TextStyle(color = pal.label, fontSize = 17.sp),
                     cursorBrush = SolidColor(accent),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         imeAction = androidx.compose.ui.text.input.ImeAction.Search
@@ -423,7 +441,7 @@ fun NativeRadioRoot() {
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(
                         onSearch = { NativeRadioEngine.load() }
                     ),
-                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 28.dp)
+                    modifier = Modifier.fillMaxWidth().align(Alignment.CenterStart).padding(start = 24.dp, end = 28.dp)
                 )
                     if (st.query.isNotEmpty()) {
                         Box(
@@ -435,7 +453,16 @@ fun NativeRadioRoot() {
                                 ) { st.query = ""; if (st.cat != "收藏" && st.cat != "最近") NativeRadioEngine.load() },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("×", color = pal.label3, fontSize = 18.sp)
+                            androidx.compose.foundation.Canvas(Modifier.size(7.dp)) {
+                                val cc = pal.label3
+                                val sw = 1.3.dp.toPx()
+                                drawLine(cc, androidx.compose.ui.geometry.Offset(0f, 0f),
+                                    androidx.compose.ui.geometry.Offset(size.width, size.height), sw,
+                                    androidx.compose.ui.graphics.StrokeCap.Round)
+                                drawLine(cc, androidx.compose.ui.geometry.Offset(size.width, 0f),
+                                    androidx.compose.ui.geometry.Offset(0f, size.height), sw,
+                                    androidx.compose.ui.graphics.StrokeCap.Round)
+                            }
                         }
                     }
             }

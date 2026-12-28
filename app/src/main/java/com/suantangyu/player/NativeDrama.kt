@@ -142,6 +142,7 @@ object NativeDramaStore {
     var playKey by mutableStateOf("")
     var playLoading by mutableStateOf(false)
     var playErr by mutableStateOf("")
+    var playDef by mutableStateOf("")
 
     var favs by mutableStateOf<List<DramaItem>>(loadFavs())
     var recent by mutableStateOf<List<DramaRecent>>(loadRecent())
@@ -417,14 +418,14 @@ object NativeDramaEngine {
                 val c = client(ctx)
                 val r = c.resolvePlayback(ep.id)
                 val streams = r.playback.streams.filter { it.url.isNotEmpty() }
-                // 默认 720p：清晰且起播快；没有就取最高档
-                val pick = streams.firstOrNull { it.definition == "720p" }
-                    ?: streams.maxByOrNull { it.height }
+                // cheng 2026-12-29 定：默认最高分辨率，不调节
+                val pick = streams.maxByOrNull { it.height }
                     ?: throw IllegalStateException("no stream")
                 withContext(Dispatchers.Main) {
                     if (gen != playGen) return@withContext
                     st.playLoading = false
                     st.playKey = r.contentKey?.key ?: ""
+                    st.playDef = pick.definition
                     st.playUrl = pick.url
                     st.noteRecent(item, ep, 0L)
                 }
@@ -436,6 +437,22 @@ object NativeDramaEngine {
                 }
             }
         }
+    }
+
+    suspend fun danmaku(ctx: Context, seriesId: String, epId: String): List<dev.openhongguo.Danmaku> {
+        val c = client(ctx)
+        val out = ArrayList<dev.openhongguo.Danmaku>()
+        var cursor: String? = null
+        repeat(20) {
+            val page = c.listDanmaku(
+                seriesId, epId,
+                dev.openhongguo.DanmakuOptions(cursor, null, 500)
+            )
+            out.addAll(page.items)
+            if (!page.hasMore || page.cursor.isNullOrEmpty()) return out
+            cursor = page.cursor
+        }
+        return out
     }
 
     fun closePlay() {
@@ -1331,6 +1348,10 @@ fun NativeDramaPlayRoot() {
     var videoAspect by remember { mutableStateOf(9f / 16f) }
     var posMs by remember { mutableStateOf(0L) }
     var durMs by remember { mutableStateOf(0L) }
+    var danmakuOn by remember { mutableStateOf(false) }
+    var danmakus by remember(ep.id) { mutableStateOf<List<dev.openhongguo.Danmaku>>(emptyList()) }
+    var epSheet by remember { mutableStateOf(false) }
+    var landscape by remember { mutableStateOf(false) }
     val player = remember {
         ExoPlayer.Builder(ctx).build()
     }
@@ -1370,7 +1391,26 @@ fun NativeDramaPlayRoot() {
             posMs = player.currentPosition.coerceAtLeast(0L)
             durMs = player.duration.coerceAtLeast(0L)
             if (posMs > 0) st.noteRecent(item, ep, posMs)
-            delay(1000)
+            delay(250)
+        }
+    }
+    LaunchedEffect(danmakuOn, ep.id) {
+        if (danmakuOn && danmakus.isEmpty()) {
+            try {
+                danmakus = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    NativeDramaEngine.danmaku(ctx, item.id, ep.id)
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            try {
+                (ctx as? android.app.Activity)?.requestedOrientation =
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            } catch (_: Exception) {
+            }
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -1440,60 +1480,189 @@ fun NativeDramaPlayRoot() {
                 Text(st.playErr, color = Color.White, fontSize = 15.sp)
             }
         }
-        // 顶部：关闭＋剧名集数
+        // 弹幕（cheng 2026-12-29 定布局：默认关，顶栏开关）
+        if (danmakuOn && danmakus.isNotEmpty()) {
+            Box(
+                Modifier.align(Alignment.Center).fillMaxWidth()
+                    .aspectRatio(videoAspect).clipToBounds()
+            ) {
+                val active = danmakus.filter { posMs - it.offsetMs in 0..6000 }
+                active.take(30).forEachIndexed { i, d ->
+                    val frac = (posMs - d.offsetMs) / 6000f
+                    Text(
+                        d.text, color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .offset(
+                                x = (420 * (1f - frac) - 120).dp,
+                                y = (12 + (i % 5) * 26).dp
+                            )
+                            .background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+        // 顶栏：返回、剧名＋第几集·最高分辨率、弹幕开关、收藏
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 54.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "✕", color = Color.White, fontSize = 20.sp,
+                "‹", color = Color.White, fontSize = 30.sp,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { NativeDramaEngine.closePlay() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = 8.dp)
             )
-            Spacer(Modifier.width(8.dp))
-            Column {
+            Spacer(Modifier.width(4.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
                     item.title, color = Color.White, fontSize = 16.sp,
                     fontWeight = FontWeight(600), maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "第${ep.number}集", color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 13.sp
+                    "第${ep.number}集" + if (st.playDef.isNotEmpty()) " · ${st.playDef}" else "",
+                    color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp
                 )
             }
+            Text(
+                if (danmakuOn) "弹幕开" else "弹幕关",
+                color = if (danmakuOn) accent else Color.White.copy(alpha = 0.85f),
+                fontSize = 14.sp,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { danmakuOn = !danmakuOn }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+            val fav = st.isFav(item.id)
+            Text(
+                if (fav) "♥" else "♡",
+                color = if (fav) Color(0xFFFA2D48) else Color.White,
+                fontSize = 22.sp,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { st.toggleFav(item) }
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            )
         }
-        // 底部进度
+        // 视频下全屏按钮
+        Box(
+            Modifier.align(Alignment.Center).offset(y = 150.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.White.copy(alpha = 0.16f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    landscape = !landscape
+                    try {
+                        (ctx as? android.app.Activity)?.requestedOrientation =
+                            if (landscape) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    } catch (_: Exception) {
+                    }
+                }
+                .padding(horizontal = 22.dp, vertical = 8.dp)
+        ) {
+            Text(if (landscape) "退出全屏" else "全屏", color = Color.White, fontSize = 15.sp)
+        }
+        // 底部：时间两头进度条中间＋选集栏
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 28.dp)
+                .padding(horizontal = 16.dp, vertical = 24.dp)
         ) {
             val frac = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
-            Box(
-                Modifier.fillMaxWidth().height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color.White.copy(alpha = 0.3f))
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(fmtTime(posMs), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                Spacer(Modifier.width(10.dp))
                 Box(
-                    Modifier.fillMaxWidth(frac).height(3.dp)
-                        .background(accent)
-                )
+                    Modifier.weight(1f).height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(Color.White.copy(alpha = 0.3f))
+                ) {
+                    Box(Modifier.fillMaxWidth(frac).height(3.dp).background(accent))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(fmtTime(durMs), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
             }
-            Spacer(Modifier.height(8.dp))
-            Row {
+            Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { epSheet = true }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("选集", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight(600))
+                Spacer(Modifier.width(12.dp))
                 Text(
-                    fmtTime(posMs), color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 12.sp
+                    "第${ep.number}集 · 共${maxOf(item.epCount, NativeDramaStore.episodes.size)}集",
+                    color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp
                 )
                 Spacer(Modifier.weight(1f))
+                Text("›", color = Color.White.copy(alpha = 0.75f), fontSize = 18.sp)
+            }
+        }
+        // 选集弹层
+        if (epSheet) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { epSheet = false }
+            )
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .background(Color(0xFF1C1C1E))
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+            ) {
                 Text(
-                    fmtTime(durMs), color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 12.sp
+                    "选集 · 共${maxOf(item.epCount, NativeDramaStore.episodes.size)}集",
+                    color = Color.White, fontSize = 16.sp, fontWeight = FontWeight(600)
                 )
+                Spacer(Modifier.height(12.dp))
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(5),
+                    modifier = Modifier.fillMaxWidth().height(320.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(NativeDramaStore.episodes) { e ->
+                        val cur = e.number == ep.number
+                        Box(
+                            Modifier.clip(RoundedCornerShape(10.dp))
+                                .background(if (cur) accent else Color.White.copy(alpha = 0.12f))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    epSheet = false
+                                    if (!cur) NativeDramaEngine.play(ctx, item, e)
+                                }
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "${e.number}",
+                                color = Color.White, fontSize = 15.sp,
+                                fontWeight = if (cur) FontWeight(700) else FontWeight(400)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

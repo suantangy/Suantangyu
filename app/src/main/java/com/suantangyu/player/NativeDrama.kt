@@ -1707,7 +1707,7 @@ private fun fmtTime(ms: Long): String {
 
 @Composable
 private fun DramaDanmakuIcon(on: Boolean, accent: Color) {
-    Canvas(Modifier.size(26.dp)) {
+    Canvas(Modifier.size(20.dp)) {
         val w = size.width; val h = size.height
         val bg = if (on) accent else Color.White
         drawRoundRect(
@@ -1726,25 +1726,23 @@ private fun DramaDanmakuIcon(on: Boolean, accent: Color) {
 
 @Composable
 private fun DramaStarIcon(filled: Boolean) {
-    Canvas(Modifier.size(26.dp)) {
-        val cx = size.width / 2f; val cy = size.height / 2f
-        val rO = size.width * 0.48f; val rI = rO * 0.45f
-        val path = androidx.compose.ui.graphics.Path()
-        for (i in 0 until 10) {
-            val r = if (i % 2 == 0) rO else rI
-            val a = -Math.PI / 2 + i * Math.PI / 5
-            val x = cx + (r * kotlin.math.cos(a)).toFloat()
-            val y = cy + (r * kotlin.math.sin(a)).toFloat()
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    Canvas(Modifier.size(20.dp)) {
+        val w = size.width; val h = size.height
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(w * 0.5f, h * 0.88f)
+            cubicTo(w * 0.08f, h * 0.60f, w * 0.02f, h * 0.38f, w * 0.10f, h * 0.24f)
+            cubicTo(w * 0.19f, h * 0.09f, w * 0.40f, h * 0.08f, w * 0.5f, h * 0.24f)
+            cubicTo(w * 0.60f, h * 0.08f, w * 0.81f, h * 0.09f, w * 0.90f, h * 0.24f)
+            cubicTo(w * 0.98f, h * 0.38f, w * 0.92f, h * 0.60f, w * 0.5f, h * 0.88f)
+            close()
         }
-        path.close()
         if (filled) {
             drawPath(path, Color(0xFFFA2D48))
         } else {
             drawPath(
                 path, Color.White,
                 style = androidx.compose.ui.graphics.drawscope.Stroke(
-                    width = size.width * 0.08f,
+                    width = w * 0.09f,
                     join = androidx.compose.ui.graphics.StrokeJoin.Round
                 )
             )

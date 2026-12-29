@@ -1534,7 +1534,7 @@ fun NativeDramaPlayRoot() {
         ) {
             Text(
                 "‹", color = Color.White, fontSize = 30.sp,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                modifier = Modifier.offset(y = (-3).dp).clip(RoundedCornerShape(8.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null

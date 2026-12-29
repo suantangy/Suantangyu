@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.view.TextureView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1534,29 +1535,39 @@ fun NativeDramaPlayRoot() {
                     color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp
                 )
             }
-            Text(
-                if (danmakuOn) "▤ 弹幕开" else "▤ 弹幕关",
-                color = if (danmakuOn) accent else Color.White.copy(alpha = 0.85f),
-                fontSize = 14.sp,
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { danmakuOn = !danmakuOn }
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-            )
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                DramaDanmakuIcon(danmakuOn, accent)
+                Text(
+                    if (danmakuOn) "弹幕开" else "弹幕关",
+                    color = Color.White,
+                    fontSize = 12.sp
+                )
+            }
             val fav = st.isFav(item.id)
-            Text(
-                if (fav) "★ 收藏" else "☆ 收藏",
-                color = if (fav) Color(0xFFFA2D48) else Color.White,
-                fontSize = 14.sp,
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { st.toggleFav(item) }
                     .padding(horizontal = 8.dp, vertical = 2.dp)
-            )
+            ) {
+                DramaStarIcon(fav)
+                Text(
+                    "收藏",
+                    color = if (fav) Color(0xFFFA2D48) else Color.White,
+                    fontSize = 12.sp
+                )
+            }
         }
         // 视频下全屏按钮
         Box(
@@ -1564,7 +1575,7 @@ fun NativeDramaPlayRoot() {
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.Transparent)
                 .border(
-                    1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(18.dp)
+                    1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp)
                 )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -1578,9 +1589,9 @@ fun NativeDramaPlayRoot() {
                     } catch (_: Exception) {
                     }
                 }
-                .padding(horizontal = 22.dp, vertical = 8.dp)
+                .padding(horizontal = 14.dp, vertical = 5.dp)
         ) {
-            Text(if (landscape) "⛶ 退出全屏" else "⛶ 全屏", color = Color.White, fontSize = 15.sp)
+            Text(if (landscape) "⛶ 退出全屏" else "⛶ 全屏", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp)
         }
         // 底部：时间两头进度条中间＋选集栏（播放时隐藏）
         if (!playing) Column(
@@ -1609,17 +1620,30 @@ fun NativeDramaPlayRoot() {
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { epSheet = true }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("▷ 选集", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight(600))
+                Canvas(Modifier.size(20.dp)) {
+                    val w = size.width; val h = size.height
+                    drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(w*0.05f,h*0.14f), androidx.compose.ui.geometry.Size(w*0.9f,h*0.72f), androidx.compose.ui.geometry.CornerRadius(w*0.14f,w*0.14f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = w*0.09f))
+                    val tri = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(w*0.40f, h*0.34f); lineTo(w*0.40f, h*0.66f); lineTo(w*0.66f, h*0.50f); close()
+                    }
+                    drawPath(tri, Color.White)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("选集", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight(600))
                 Spacer(Modifier.width(12.dp))
                 Text(
                     "第${ep.number}集 · 共${maxOf(item.epCount, NativeDramaStore.episodes.size)}集",
                     color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp
                 )
                 Spacer(Modifier.weight(1f))
-                Text("∧", color = Color.White.copy(alpha = 0.75f), fontSize = 18.sp)
+                Canvas(Modifier.size(18.dp)) {
+                    val sw = size.width * 0.12f
+                    drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.15f, size.height*0.68f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), androidx.compose.ui.geometry.Offset(size.width*0.85f, size.height*0.68f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                }
             }
         }
         // 选集弹层
@@ -1679,4 +1703,51 @@ fun NativeDramaPlayRoot() {
 private fun fmtTime(ms: Long): String {
     val s = ms / 1000
     return "%d:%02d".format(s / 60, s % 60)
+}
+
+@Composable
+private fun DramaDanmakuIcon(on: Boolean, accent: Color) {
+    Canvas(Modifier.size(26.dp)) {
+        val w = size.width; val h = size.height
+        val bg = if (on) accent else Color.White
+        drawRoundRect(
+            color = bg,
+            topLeft = androidx.compose.ui.geometry.Offset(w * 0.02f, h * 0.16f),
+            size = androidx.compose.ui.geometry.Size(w * 0.96f, h * 0.68f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.18f, w * 0.18f)
+        )
+        val sw = w * 0.085f
+        val fg = Color.Black.copy(alpha = 0.75f)
+        drawLine(fg, androidx.compose.ui.geometry.Offset(w*0.20f,h*0.38f), androidx.compose.ui.geometry.Offset(w*0.80f,h*0.38f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(fg, androidx.compose.ui.geometry.Offset(w*0.20f,h*0.62f), androidx.compose.ui.geometry.Offset(w*0.56f,h*0.62f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+        drawCircle(fg, w*0.045f, androidx.compose.ui.geometry.Offset(w*0.72f,h*0.62f))
+    }
+}
+
+@Composable
+private fun DramaStarIcon(filled: Boolean) {
+    Canvas(Modifier.size(26.dp)) {
+        val cx = size.width / 2f; val cy = size.height / 2f
+        val rO = size.width * 0.48f; val rI = rO * 0.45f
+        val path = androidx.compose.ui.graphics.Path()
+        for (i in 0 until 10) {
+            val r = if (i % 2 == 0) rO else rI
+            val a = -Math.PI / 2 + i * Math.PI / 5
+            val x = cx + (r * kotlin.math.cos(a)).toFloat()
+            val y = cy + (r * kotlin.math.sin(a)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        if (filled) {
+            drawPath(path, Color(0xFFFA2D48))
+        } else {
+            drawPath(
+                path, Color.White,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = size.width * 0.08f,
+                    join = androidx.compose.ui.graphics.StrokeJoin.Round
+                )
+            )
+        }
+    }
 }

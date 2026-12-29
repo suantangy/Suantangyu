@@ -1492,16 +1492,18 @@ fun NativeDramaPlayRoot() {
                 Modifier.align(Alignment.Center).fillMaxWidth()
                     .aspectRatio(videoAspect).clipToBounds()
             ) {
-                val active = danmakus.filter { posMs - it.offsetMs in 0..6000 }
-                active.take(30).forEachIndexed { i, d ->
-                    val frac = (posMs - d.offsetMs) / 6000f
+                val active = danmakus.filter { posMs - it.offsetMs in 0..8000 }
+                active.take(40).forEach { d ->
+                    val frac = (posMs - d.offsetMs) / 8000f
+                    val textW = d.text.length * 15f + 24f
+                    val lane = ((d.id.hashCode() % 5) + 5) % 5
                     Text(
                         d.text, color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .offset(
-                                x = (420 * (1f - frac) - 120).dp,
-                                y = (12 + (i % 5) * 26).dp
+                                x = (411f - frac * (411f + textW)).dp,
+                                y = (12 + lane * 26).dp
                             )
                             .background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
                             .padding(horizontal = 8.dp, vertical = 2.dp)

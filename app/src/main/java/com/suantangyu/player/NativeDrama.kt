@@ -1529,7 +1529,7 @@ fun NativeDramaPlayRoot() {
         }
         // 顶栏：返回、剧名＋第几集·最高分辨率、弹幕开关、收藏（播放时隐藏，只留全屏按钮）
         if (!playing) Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 48.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 44.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -1614,7 +1614,7 @@ fun NativeDramaPlayRoot() {
         // 底部：时间两头进度条中间＋选集栏（播放时隐藏）
         if (!playing) Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 14.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 15.dp)
         ) {
             val frac = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
             Row(verticalAlignment = Alignment.CenterVertically) {

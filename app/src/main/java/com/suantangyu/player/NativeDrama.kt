@@ -1614,7 +1614,7 @@ fun NativeDramaPlayRoot() {
         // 底部：时间两头进度条中间＋选集栏（播放时隐藏）
         if (!playing) Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 14.dp)
         ) {
             val frac = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
             Row(verticalAlignment = Alignment.CenterVertically) {

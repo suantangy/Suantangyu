@@ -7,6 +7,7 @@ import android.net.Uri
 import android.view.TextureView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -1387,11 +1388,15 @@ fun NativeDramaPlayRoot() {
         onDispose { player.removeListener(listener) }
     }
     LaunchedEffect(Unit) {
+        var lastNote = 0L
         while (true) {
+            androidx.compose.runtime.withFrameMillis { }
             posMs = player.currentPosition.coerceAtLeast(0L)
             durMs = player.duration.coerceAtLeast(0L)
-            if (posMs > 0) st.noteRecent(item, ep, posMs)
-            delay(250)
+            if (posMs > 0 && posMs - lastNote > 1000) {
+                lastNote = posMs
+                st.noteRecent(item, ep, posMs)
+            }
         }
     }
     LaunchedEffect(danmakuOn, ep.id) {
@@ -1467,7 +1472,7 @@ fun NativeDramaPlayRoot() {
         )
         if (!playing && !st.playLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                DetailPlayIcon(64.dp, Color.White.copy(alpha = 0.9f))
+                DetailPlayIcon(44.dp, Color.White.copy(alpha = 0.65f))
             }
         }
         if (st.playLoading) {
@@ -1503,8 +1508,8 @@ fun NativeDramaPlayRoot() {
                 }
             }
         }
-        // 顶栏：返回、剧名＋第几集·最高分辨率、弹幕开关、收藏
-        Row(
+        // 顶栏：返回、剧名＋第几集·最高分辨率、弹幕开关、收藏（播放时隐藏，只留全屏按钮）
+        if (!playing) Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1530,7 +1535,7 @@ fun NativeDramaPlayRoot() {
                 )
             }
             Text(
-                if (danmakuOn) "弹幕开" else "弹幕关",
+                if (danmakuOn) "▤ 弹幕开" else "▤ 弹幕关",
                 color = if (danmakuOn) accent else Color.White.copy(alpha = 0.85f),
                 fontSize = 14.sp,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp))
@@ -1542,9 +1547,9 @@ fun NativeDramaPlayRoot() {
             )
             val fav = st.isFav(item.id)
             Text(
-                if (fav) "♥" else "♡",
+                if (fav) "★ 收藏" else "☆ 收藏",
                 color = if (fav) Color(0xFFFA2D48) else Color.White,
-                fontSize = 22.sp,
+                fontSize = 14.sp,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -1557,7 +1562,10 @@ fun NativeDramaPlayRoot() {
         Box(
             Modifier.align(Alignment.Center).offset(y = 150.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color.White.copy(alpha = 0.16f))
+                .background(Color.Transparent)
+                .border(
+                    1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(18.dp)
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -1572,10 +1580,10 @@ fun NativeDramaPlayRoot() {
                 }
                 .padding(horizontal = 22.dp, vertical = 8.dp)
         ) {
-            Text(if (landscape) "退出全屏" else "全屏", color = Color.White, fontSize = 15.sp)
+            Text(if (landscape) "⛶ 退出全屏" else "⛶ 全屏", color = Color.White, fontSize = 15.sp)
         }
-        // 底部：时间两头进度条中间＋选集栏
-        Column(
+        // 底部：时间两头进度条中间＋选集栏（播放时隐藏）
+        if (!playing) Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp)
         ) {
@@ -1604,14 +1612,14 @@ fun NativeDramaPlayRoot() {
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("选集", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight(600))
+                Text("▷ 选集", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight(600))
                 Spacer(Modifier.width(12.dp))
                 Text(
                     "第${ep.number}集 · 共${maxOf(item.epCount, NativeDramaStore.episodes.size)}集",
                     color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp
                 )
                 Spacer(Modifier.weight(1f))
-                Text("›", color = Color.White.copy(alpha = 0.75f), fontSize = 18.sp)
+                Text("∧", color = Color.White.copy(alpha = 0.75f), fontSize = 18.sp)
             }
         }
         // 选集弹层

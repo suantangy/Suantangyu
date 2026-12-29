@@ -1492,11 +1492,27 @@ fun NativeDramaPlayRoot() {
                 Modifier.align(Alignment.Center).fillMaxWidth()
                     .aspectRatio(videoAspect).clipToBounds()
             ) {
+                val laneMap = remember(danmakus) {
+                    val freeAt = LongArray(5)
+                    val map = HashMap<String, Int>()
+                    danmakus.sortedBy { it.offsetMs }.forEach { d ->
+                        var best = 0
+                        for (i in 1 until 5) if (freeAt[i] < freeAt[best]) best = i
+                        // 五条轨道都忙就跳过这条，不叠在一起
+                        map[d.id] = if (freeAt[best] > d.offsetMs) -1 else best
+                        // 同轨道下一条要等这条尾巴离开右边缘才进，避免重叠
+                        val textW = d.text.length * 15f + 24f
+                        val enterMs = (8000f * textW / (411f + textW)).toLong() + 400
+                        freeAt[best] = maxOf(freeAt[best], d.offsetMs + enterMs)
+                    }
+                    map
+                }
                 val active = danmakus.filter { posMs - it.offsetMs in 0..8000 }
                 active.take(40).forEach { d ->
                     val frac = (posMs - d.offsetMs) / 8000f
                     val textW = d.text.length * 15f + 24f
-                    val lane = ((d.id.hashCode() % 5) + 5) % 5
+                    val lane = laneMap[d.id] ?: -1
+                    if (lane < 0) return@forEach
                     Text(
                         d.text, color = Color.White.copy(alpha = 0.92f), fontSize = 14.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1550,7 +1566,7 @@ fun NativeDramaPlayRoot() {
                 Text(
                     if (danmakuOn) "弹幕开" else "弹幕关",
                     color = Color.White,
-                    fontSize = 12.sp
+                    fontSize = 13.sp
                 )
             }
             val fav = st.isFav(item.id)
@@ -1565,15 +1581,15 @@ fun NativeDramaPlayRoot() {
             ) {
                 DramaStarIcon(fav)
                 Text(
-                    "收藏",
+                    if (fav) "已收藏" else "收藏",
                     color = if (fav) Color(0xFFFA2D48) else Color.White,
-                    fontSize = 12.sp
+                    fontSize = 13.sp
                 )
             }
         }
         // 视频下全屏按钮
         Box(
-            Modifier.align(Alignment.Center).offset(y = 150.dp)
+            Modifier.align(Alignment.Center).offset(y = 136.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.Transparent)
                 .border(
@@ -1709,7 +1725,7 @@ private fun fmtTime(ms: Long): String {
 
 @Composable
 private fun DramaDanmakuIcon(on: Boolean, accent: Color) {
-    Canvas(Modifier.size(20.dp)) {
+    Canvas(Modifier.size(23.dp)) {
         val w = size.width; val h = size.height
         val bg = if (on) accent else Color.White
         drawRoundRect(
@@ -1728,7 +1744,7 @@ private fun DramaDanmakuIcon(on: Boolean, accent: Color) {
 
 @Composable
 private fun DramaStarIcon(filled: Boolean) {
-    Canvas(Modifier.size(20.dp)) {
+    Canvas(Modifier.size(23.dp)) {
         val w = size.width; val h = size.height
         val path = androidx.compose.ui.graphics.Path().apply {
             moveTo(w * 0.5f, h * 0.88f)

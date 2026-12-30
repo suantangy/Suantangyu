@@ -1354,6 +1354,9 @@ fun NativeDramaPlayRoot() {
     var danmakus by remember(ep.id) { mutableStateOf<List<dev.openhongguo.Danmaku>>(emptyList()) }
     var epSheet by remember { mutableStateOf(false) }
     var landscape by remember { mutableStateOf(false) }
+    var locked by remember { mutableStateOf(false) }
+    val isLand = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val player = remember {
         ExoPlayer.Builder(ctx).build()
     }
@@ -1446,6 +1449,7 @@ fun NativeDramaPlayRoot() {
         Box(
             Modifier.fillMaxSize().pointerInput(ep.id) {
                 awaitEachGesture {
+                    if (locked) { awaitFirstDown(requireUnconsumed = false); return@awaitEachGesture }
                     val down = awaitFirstDown(requireUnconsumed = false)
                     var dy = 0f
                     while (true) {
@@ -1528,8 +1532,8 @@ fun NativeDramaPlayRoot() {
             }
         }
         // 顶栏：返回、剧名＋第几集·最高分辨率、弹幕开关、收藏（播放时隐藏，只留全屏按钮）
-        if (!playing) Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = 44.dp),
+        if (!playing && !locked) Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = if (isLand) 16.dp else 44.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -1553,7 +1557,7 @@ fun NativeDramaPlayRoot() {
                     color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp
                 )
             }
-            Column(
+            if (!isLand) Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp))
                     .clickable(
@@ -1570,7 +1574,7 @@ fun NativeDramaPlayRoot() {
                 )
             }
             val fav = st.isFav(item.id)
-            Column(
+            if (!isLand) Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp))
                     .clickable(
@@ -1587,8 +1591,46 @@ fun NativeDramaPlayRoot() {
                 )
             }
         }
-        // 视频下全屏按钮
-        Box(
+        if (isLand && !playing && !locked) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 16.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        landscape = false
+                        try {
+                            (ctx as? android.app.Activity)?.requestedOrientation =
+                                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                        } catch (_: Exception) {
+                        }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 5.dp)
+            ) {
+                Text("⛶ 退出全屏", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp)
+            }
+        }
+        // 锁屏按钮：画面右侧（横屏）
+        if (isLand && (!playing || locked)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.35f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { locked = !locked }
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Text(if (locked) "🔒" else "🔓", fontSize = 18.sp)
+                Text(if (locked) "已锁" else "锁屏", color = Color.White, fontSize = 11.sp)
+            }
+        }
+        // 视频下全屏按钮（横屏退出全屏在右上角）
+        if (!isLand && !locked) Box(
             Modifier.align(Alignment.Center).offset(y = 136.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.Transparent)
@@ -1612,7 +1654,7 @@ fun NativeDramaPlayRoot() {
             Text(if (landscape) "⛶ 退出全屏" else "⛶ 全屏", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp)
         }
         // 底部：时间两头进度条中间＋选集栏（播放时隐藏）
-        if (!playing) Column(
+        if (!playing && !locked) Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 15.dp)
         ) {
@@ -1631,6 +1673,102 @@ fun NativeDramaPlayRoot() {
                 Text(fmtTime(durMs), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
             }
             Spacer(Modifier.height(14.dp))
+            if (isLand) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 弹幕、收藏在选集栏左侧
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { danmakuOn = !danmakuOn }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        DramaDanmakuIcon(danmakuOn, accent)
+                        Text(if (danmakuOn) "弹幕开" else "弹幕关", color = Color.White, fontSize = 11.sp)
+                    }
+                    val favL = st.isFav(item.id)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { st.toggleFav(item) }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        DramaStarIcon(favL)
+                        Text(
+                            if (favL) "已收藏" else "收藏",
+                            color = if (favL) Color(0xFFFA2D48) else Color.White, fontSize = 11.sp
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    // 选集栏缩短：箭头跟在集数后面
+                    Row(
+                        Modifier.clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { epSheet = true }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("选集", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight(600))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "第${ep.number}集 · 共${maxOf(item.epCount, NativeDramaStore.episodes.size)}集",
+                            color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Canvas(Modifier.size(16.dp)) {
+                            val sw = size.width * 0.12f
+                            drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.15f, size.height*0.68f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                            drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), androidx.compose.ui.geometry.Offset(size.width*0.85f, size.height*0.68f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                        }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    // 上一集 / 播放 / 下一集
+                    Text(
+                        "◀◀", color = Color.White, fontSize = 16.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                NativeDramaStore.episodes.firstOrNull { it.number == ep.number - 1 }
+                                    ?.let { NativeDramaEngine.play(ctx, item, it) }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                    Text(
+                        if (playing) "❚❚" else "▶", color = Color.White, fontSize = 18.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                if (player.isPlaying) { player.pause(); playing = false }
+                                else { player.play(); playing = true }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                    Text(
+                        "▶▶", color = Color.White, fontSize = 16.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                NativeDramaStore.episodes.firstOrNull { it.number == ep.number + 1 }
+                                    ?.let { NativeDramaEngine.play(ctx, item, it) }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                }
+            } else {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                     .background(Color.White.copy(alpha = 0.12f))
@@ -1662,6 +1800,7 @@ fun NativeDramaPlayRoot() {
                     drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.15f, size.height*0.68f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
                     drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), androidx.compose.ui.geometry.Offset(size.width*0.85f, size.height*0.68f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
                 }
+            }
             }
         }
         // 选集弹层

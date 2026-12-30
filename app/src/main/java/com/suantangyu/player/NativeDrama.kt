@@ -1355,6 +1355,8 @@ fun NativeDramaPlayRoot() {
     var epSheet by remember { mutableStateOf(false) }
     var landscape by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf(false) }
+    var showCtl by remember { mutableStateOf(false) }
+    var lastTapMs by remember { mutableStateOf(0L) }
     val isLand = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
     // 横屏藏状态栏（cheng 2026-12-30 定），退出横屏/播放恢复
@@ -1471,7 +1473,7 @@ fun NativeDramaPlayRoot() {
         )
         // 点按暂停/继续，上滑下一集、下滑上一集（cheng 2026-12-28）
         Box(
-            Modifier.fillMaxSize().pointerInput(ep.id) {
+            Modifier.fillMaxSize().pointerInput(ep.id, locked) {
                 awaitEachGesture {
                     if (locked) { awaitFirstDown(requireUnconsumed = false); return@awaitEachGesture }
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -1489,10 +1491,18 @@ fun NativeDramaPlayRoot() {
                         dy > 120f -> eps.firstOrNull { it.number == ep.number - 1 }
                             ?.let { NativeDramaEngine.play(ctx, item, it) }
                         else -> {
-                            if (player.isPlaying) {
-                                player.pause(); playing = false
+                            // 单击只出/藏顶栏底部，双击播放/暂停（cheng 2026-12-30 定）
+                            val now = System.currentTimeMillis()
+                            if (now - lastTapMs < 350) {
+                                lastTapMs = 0L
+                                if (player.isPlaying) {
+                                    player.pause(); playing = false; showCtl = true
+                                } else {
+                                    player.play(); playing = true; showCtl = false
+                                }
                             } else {
-                                player.play(); playing = true
+                                lastTapMs = now
+                                showCtl = !showCtl
                             }
                         }
                     }
@@ -1556,7 +1566,7 @@ fun NativeDramaPlayRoot() {
             }
         }
         // 顶栏：返回、剧名＋第几集·最高分辨率、弹幕开关、收藏（播放时隐藏，只留全屏按钮）
-        if (!playing && !locked) Row(
+        if (showCtl && !locked) Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 16.dp, top = if (isLand) 16.dp else 44.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1615,7 +1625,7 @@ fun NativeDramaPlayRoot() {
                 )
             }
         }
-        if (isLand && !playing && !locked) {
+        if (isLand && showCtl && !locked) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 16.dp)
                     .clip(RoundedCornerShape(18.dp))
@@ -1680,7 +1690,7 @@ fun NativeDramaPlayRoot() {
             }
         }
         // 视频下全屏按钮（横屏退出全屏在右上角）
-        if (!isLand && !locked) Box(
+        if (!isLand && showCtl && !locked) Box(
             Modifier.align(Alignment.Center).offset(y = 136.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.Transparent)
@@ -1704,7 +1714,7 @@ fun NativeDramaPlayRoot() {
             Text(if (landscape) "⛶ 退出全屏" else "⛶ 全屏", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp)
         }
         // 底部：时间两头进度条中间＋选集栏（播放时隐藏）
-        if (!playing && !locked) Column(
+        if (showCtl && !locked) Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 15.dp)
         ) {
@@ -1725,69 +1735,7 @@ fun NativeDramaPlayRoot() {
             Spacer(Modifier.height(14.dp))
             if (isLand) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.width(14.dp))
-                    // 上一集 / 播放 / 下一集
-                    Text(
-                        "◀◀", color = Color.White, fontSize = 16.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                NativeDramaStore.episodes.firstOrNull { it.number == ep.number - 1 }
-                                    ?.let { NativeDramaEngine.play(ctx, item, it) }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
-                    Text(
-                        if (playing) "❚❚" else "▶", color = Color.White, fontSize = 18.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                if (player.isPlaying) { player.pause(); playing = false }
-                                else { player.play(); playing = true }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
-                    Text(
-                        "▶▶", color = Color.White, fontSize = 16.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                NativeDramaStore.episodes.firstOrNull { it.number == ep.number + 1 }
-                                    ?.let { NativeDramaEngine.play(ctx, item, it) }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    // 选集栏缩短：箭头跟在集数后面
-                    Row(
-                        Modifier.clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { epSheet = true }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("选集", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight(600))
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "第${ep.number}集 · 共${maxOf(item.epCount, NativeDramaStore.episodes.size)}集",
-                            color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Canvas(Modifier.size(16.dp)) {
-                            val sw = size.width * 0.12f
-                            drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.15f, size.height*0.68f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
-                            drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), androidx.compose.ui.geometry.Offset(size.width*0.85f, size.height*0.68f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
-                        }
-                    }
+                    Spacer(Modifier.weight(1f))
                     // 弹幕、收藏在选集栏左侧
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1816,6 +1764,30 @@ fun NativeDramaPlayRoot() {
                             if (favL) "已收藏" else "收藏",
                             color = if (favL) Color(0xFFFA2D48) else Color.White, fontSize = 11.sp
                         )
+                    }
+                    // 选集栏缩短：箭头跟在集数后面
+                    Row(
+                        Modifier.clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { epSheet = true }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("选集", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight(600))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "第${ep.number}集 · 共${maxOf(item.epCount, NativeDramaStore.episodes.size)}集",
+                            color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Canvas(Modifier.size(16.dp)) {
+                            val sw = size.width * 0.12f
+                            drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.15f, size.height*0.68f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                            drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), androidx.compose.ui.geometry.Offset(size.width*0.85f, size.height*0.68f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                        }
                     }
                 }
             } else {

@@ -1357,6 +1357,30 @@ fun NativeDramaPlayRoot() {
     var locked by remember { mutableStateOf(false) }
     val isLand = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    // 横屏藏状态栏（cheng 2026-12-30 定），退出横屏/播放恢复
+    androidx.compose.runtime.LaunchedEffect(isLand) {
+        try {
+            val act = ctx as? android.app.Activity
+            val ctrl = act?.window?.let {
+                androidx.core.view.WindowCompat.getInsetsController(it, it.decorView)
+            }
+            if (isLand) ctrl?.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+            else ctrl?.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+        } catch (_: Exception) {
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            try {
+                val act = ctx as? android.app.Activity
+                act?.window?.let {
+                    androidx.core.view.WindowCompat.getInsetsController(it, it.decorView)
+                        .show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
     val player = remember {
         ExoPlayer.Builder(ctx).build()
     }
@@ -1612,21 +1636,47 @@ fun NativeDramaPlayRoot() {
                 Text("⛶ 退出全屏", color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp)
             }
         }
-        // 锁屏按钮：画面右侧（横屏）
-        if (isLand && (!playing || locked)) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp)
+        // 锁屏按钮：画面右侧（横屏），白线图标无文字，平时显示；上锁后只留它
+        if (isLand) {
+            Box(
+                Modifier.align(Alignment.CenterEnd).padding(end = 14.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color.Black.copy(alpha = 0.35f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) { locked = !locked }
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .padding(10.dp)
             ) {
-                Text(if (locked) "🔒" else "🔓", fontSize = 18.sp)
-                Text(if (locked) "已锁" else "锁屏", color = Color.White, fontSize = 11.sp)
+                Canvas(Modifier.size(22.dp)) {
+                    val w = size.width; val h = size.height
+                    val sw = w * 0.09f
+                    // 锁身
+                    drawRoundRect(
+                        Color.White,
+                        androidx.compose.ui.geometry.Offset(w * 0.16f, h * 0.44f),
+                        androidx.compose.ui.geometry.Size(w * 0.68f, h * 0.46f),
+                        androidx.compose.ui.geometry.CornerRadius(w * 0.10f, w * 0.10f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = sw)
+                    )
+                    // 锁梁：上锁闭合，开锁右侧打开
+                    if (locked) {
+                        drawArc(
+                            Color.White, 180f, 180f, false,
+                            androidx.compose.ui.geometry.Offset(w * 0.28f, h * 0.12f),
+                            androidx.compose.ui.geometry.Size(w * 0.44f, h * 0.52f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = sw)
+                        )
+                    } else {
+                        drawArc(
+                            Color.White, 180f, 140f, false,
+                            androidx.compose.ui.geometry.Offset(w * 0.28f, h * 0.06f),
+                            androidx.compose.ui.geometry.Size(w * 0.44f, h * 0.52f),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = sw)
+                        )
+                    }
+                    drawCircle(Color.White, w * 0.07f, androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.67f))
+                }
             }
         }
         // 视频下全屏按钮（横屏退出全屏在右上角）
@@ -1675,60 +1725,6 @@ fun NativeDramaPlayRoot() {
             Spacer(Modifier.height(14.dp))
             if (isLand) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // 弹幕、收藏在选集栏左侧
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { danmakuOn = !danmakuOn }
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        DramaDanmakuIcon(danmakuOn, accent)
-                        Text(if (danmakuOn) "弹幕开" else "弹幕关", color = Color.White, fontSize = 11.sp)
-                    }
-                    val favL = st.isFav(item.id)
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { st.toggleFav(item) }
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                    ) {
-                        DramaStarIcon(favL)
-                        Text(
-                            if (favL) "已收藏" else "收藏",
-                            color = if (favL) Color(0xFFFA2D48) else Color.White, fontSize = 11.sp
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    // 选集栏缩短：箭头跟在集数后面
-                    Row(
-                        Modifier.clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { epSheet = true }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("选集", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight(600))
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "第${ep.number}集 · 共${maxOf(item.epCount, NativeDramaStore.episodes.size)}集",
-                            color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Canvas(Modifier.size(16.dp)) {
-                            val sw = size.width * 0.12f
-                            drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.15f, size.height*0.68f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
-                            drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), androidx.compose.ui.geometry.Offset(size.width*0.85f, size.height*0.68f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
-                        }
-                    }
                     Spacer(Modifier.width(14.dp))
                     // 上一集 / 播放 / 下一集
                     Text(
@@ -1767,6 +1763,60 @@ fun NativeDramaPlayRoot() {
                             }
                             .padding(horizontal = 8.dp, vertical = 6.dp)
                     )
+                    Spacer(Modifier.width(14.dp))
+                    // 选集栏缩短：箭头跟在集数后面
+                    Row(
+                        Modifier.clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { epSheet = true }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("选集", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight(600))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "第${ep.number}集 · 共${maxOf(item.epCount, NativeDramaStore.episodes.size)}集",
+                            color = Color.White.copy(alpha = 0.75f), fontSize = 14.sp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Canvas(Modifier.size(16.dp)) {
+                            val sw = size.width * 0.12f
+                            drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.15f, size.height*0.68f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                            drawLine(Color.White.copy(alpha = 0.8f), androidx.compose.ui.geometry.Offset(size.width*0.5f, size.height*0.33f), androidx.compose.ui.geometry.Offset(size.width*0.85f, size.height*0.68f), sw, androidx.compose.ui.graphics.StrokeCap.Round)
+                        }
+                    }
+                    // 弹幕、收藏在选集栏左侧
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { danmakuOn = !danmakuOn }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        DramaDanmakuIcon(danmakuOn, accent)
+                        Text(if (danmakuOn) "弹幕开" else "弹幕关", color = Color.White, fontSize = 11.sp)
+                    }
+                    val favL = st.isFav(item.id)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { st.toggleFav(item) }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        DramaStarIcon(favL)
+                        Text(
+                            if (favL) "已收藏" else "收藏",
+                            color = if (favL) Color(0xFFFA2D48) else Color.White, fontSize = 11.sp
+                        )
+                    }
                 }
             } else {
             Row(

@@ -1432,7 +1432,8 @@ fun NativeDramaPlayRoot() {
         var lastNote = 0L
         var lastFrame = 0L
         while (true) {
-            val frame = androidx.compose.runtime.withFrameMillis { it }
+            kotlinx.coroutines.delay(16)
+            val frame = android.os.SystemClock.uptimeMillis()
             val real = player.currentPosition.coerceAtLeast(0L)
             // 进度匀速推、播放器报数校准，红头不抖（cheng 2026-12-31）
             posMs = when {

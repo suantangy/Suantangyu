@@ -1479,7 +1479,7 @@ fun NativeDramaPlayRoot() {
             },
             modifier = Modifier.align(Alignment.Center)
                 .then(
-                    if (isLand) Modifier.height(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp).aspectRatio(videoAspect)
+                    if (isLand) Modifier.fillMaxSize().aspectRatio(videoAspect, matchHeightConstraintsFirst = true)
                     else Modifier.fillMaxWidth().aspectRatio(videoAspect)
                 )
         )

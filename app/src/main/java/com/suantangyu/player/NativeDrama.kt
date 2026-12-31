@@ -1795,7 +1795,10 @@ fun NativeDramaPlayRoot() {
             }
             Spacer(Modifier.height(14.dp))
             if (isLand) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.offset(y = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     // 上一集/播放/下一集：照 cheng 图样式（竖线＋三角）
                     Canvas(
                         Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))

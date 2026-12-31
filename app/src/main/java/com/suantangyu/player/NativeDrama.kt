@@ -1478,8 +1478,10 @@ fun NativeDramaPlayRoot() {
                 }
             },
             modifier = Modifier.align(Alignment.Center)
-                .fillMaxWidth()
-                .aspectRatio(videoAspect)
+                .then(
+                    if (isLand) Modifier.height(androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp).aspectRatio(videoAspect)
+                    else Modifier.fillMaxWidth().aspectRatio(videoAspect)
+                )
         )
         // 点按暂停/继续，上滑下一集、下滑上一集（cheng 2026-12-28）
         Box(

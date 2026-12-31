@@ -1349,7 +1349,7 @@ fun NativeDramaPlayRoot() {
     var playing by remember { mutableStateOf(true) }
     var videoAspect by remember { mutableStateOf(9f / 16f) }
     var posMs by remember { mutableStateOf(0L) }
-    var durMs by remember { mutableStateOf(0L) }
+    var durMs by remember(ep.id) { mutableStateOf(0L) }
     var danmakuOn by remember { mutableStateOf(false) }
     var danmakus by remember(ep.id) { mutableStateOf<List<dev.openhongguo.Danmaku>>(emptyList()) }
     var epSheet by remember { mutableStateOf(false) }

@@ -1481,6 +1481,7 @@ fun NativeDramaPlayRoot() {
                 }
             },
             modifier = Modifier.align(Alignment.Center)
+                .offset(x = if (isLand) (-19).dp else 0.dp)
                 .width(vw).height(vh)
             )
         }

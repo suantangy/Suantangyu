@@ -1798,7 +1798,7 @@ fun NativeDramaPlayRoot() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // 上一集/播放/下一集：照 cheng 图样式（竖线＋三角）
                     Canvas(
-                        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
+                        Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -1815,9 +1815,9 @@ fun NativeDramaPlayRoot() {
                         }
                         drawPath(tri, Color.White)
                     }
-                    Spacer(Modifier.width(18.dp))
+                    Spacer(Modifier.width(28.dp))
                     Canvas(
-                        Modifier.size(34.dp).clip(RoundedCornerShape(8.dp))
+                        Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -1838,9 +1838,9 @@ fun NativeDramaPlayRoot() {
                             drawPath(tri, Color.White)
                         }
                     }
-                    Spacer(Modifier.width(18.dp))
+                    Spacer(Modifier.width(28.dp))
                     Canvas(
-                        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
+                        Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null

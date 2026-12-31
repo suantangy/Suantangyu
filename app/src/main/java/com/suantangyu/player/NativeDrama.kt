@@ -1437,8 +1437,9 @@ fun NativeDramaPlayRoot() {
             // 进度匀速推、播放器报数校准，红头不抖（cheng 2026-12-31）
             posMs = when {
                 !player.isPlaying -> real
-                kotlin.math.abs(real - posMs) > 600 -> real
-                else -> posMs + (frame - lastFrame).coerceIn(0L, 50L)
+                kotlin.math.abs(real - posMs) > 2000 -> real
+                else -> posMs + (frame - lastFrame).coerceIn(0L, 50L) +
+                    ((real - posMs) / 20).coerceIn(-5L, 5L)
             }
             lastFrame = frame
             durMs = player.duration.coerceAtLeast(0L)
@@ -1814,7 +1815,7 @@ fun NativeDramaPlayRoot() {
                             .clip(RoundedCornerShape(2.dp))
                             .background(Color.White.copy(alpha = 0.3f))
                     )
-                    Box(Modifier.fillMaxWidth(frac).height(3.dp).background(accent))
+                    Box(Modifier.fillMaxWidth(frac).height(3.dp).clip(RoundedCornerShape(2.dp)).background(accent))
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(fmtTime(durMs), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)

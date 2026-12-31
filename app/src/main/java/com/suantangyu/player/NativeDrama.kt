@@ -1753,7 +1753,7 @@ fun NativeDramaPlayRoot() {
         // 底部：时间两头进度条中间＋选集栏（播放时隐藏）
         if (showCtl && !locked) Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 15.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = if (isLand) 12.dp else 15.dp)
         ) {
             val frac = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1798,7 +1798,7 @@ fun NativeDramaPlayRoot() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // 上一集/播放/下一集：照 cheng 图样式（竖线＋三角）
                     Canvas(
-                        Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
+                        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -1817,7 +1817,7 @@ fun NativeDramaPlayRoot() {
                     }
                     Spacer(Modifier.width(28.dp))
                     Canvas(
-                        Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
+                        Modifier.size(34.dp).clip(RoundedCornerShape(8.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -1840,7 +1840,7 @@ fun NativeDramaPlayRoot() {
                     }
                     Spacer(Modifier.width(28.dp))
                     Canvas(
-                        Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
+                        Modifier.size(30.dp).clip(RoundedCornerShape(8.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null

@@ -1459,7 +1459,10 @@ fun NativeDramaPlayRoot() {
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val vw = if (isLand) maxHeight * videoAspect else maxWidth
+            val vh = if (isLand) maxHeight else maxWidth / videoAspect
+            AndroidView(
             factory = { c ->
                 TextureView(c).also { tv ->
                     tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
@@ -1478,11 +1481,9 @@ fun NativeDramaPlayRoot() {
                 }
             },
             modifier = Modifier.align(Alignment.Center)
-                .then(
-                    if (isLand) Modifier.fillMaxSize().aspectRatio(videoAspect, matchHeightConstraintsFirst = true)
-                    else Modifier.fillMaxWidth().aspectRatio(videoAspect)
-                )
-        )
+                .width(vw).height(vh)
+            )
+        }
         // 点按暂停/继续，上滑下一集、下滑上一集（cheng 2026-12-28）
         Box(
             Modifier.fillMaxSize().pointerInput(ep.id, locked) {

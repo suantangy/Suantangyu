@@ -5,6 +5,9 @@ import android.content.Intent
 import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.view.TextureView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -1777,7 +1780,14 @@ fun NativeDramaPlayRoot() {
                 .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = if (isLand) 12.dp else 15.dp)
         ) {
             val shownPos = if (seeking) seekPos else posMs
-            val frac = if (durMs > 0) (shownPos.toFloat() / durMs).coerceIn(0f, 1f) else 0f
+            val fracTarget = if (durMs > 0) (shownPos.toFloat() / durMs).coerceIn(0f, 1f) else 0f
+            // 红头平滑：200ms 读数之间匀速滑过去，不跳格（cheng 2026-12-31）
+            val fracAnim = remember(ep.id) { Animatable(0f) }
+            LaunchedEffect(fracTarget, seeking) {
+                if (seeking || kotlin.math.abs(fracTarget - fracAnim.value) > 0.05f) fracAnim.snapTo(fracTarget)
+                else fracAnim.animateTo(fracTarget, tween(200, easing = LinearEasing))
+            }
+            val frac = fracAnim.value
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(fmtTime(shownPos), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.width(30.dp))
                 Spacer(Modifier.width(10.dp))

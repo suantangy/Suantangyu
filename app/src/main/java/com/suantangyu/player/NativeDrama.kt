@@ -1377,8 +1377,6 @@ fun NativeDramaPlayRoot() {
                 androidx.core.view.WindowCompat.getInsetsController(it, it.decorView)
             }
             if (isLand) {
-                ctrl?.systemBarsBehavior =
-                    androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 ctrl?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             } else ctrl?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         } catch (_: Exception) {

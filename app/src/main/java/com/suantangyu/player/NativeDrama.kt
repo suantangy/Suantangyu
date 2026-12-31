@@ -1428,7 +1428,7 @@ fun NativeDramaPlayRoot() {
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(ep.id) {
         var lastNote = 0L
         var lastFrame = 0L
         while (true) {
@@ -1443,7 +1443,7 @@ fun NativeDramaPlayRoot() {
                     ((real - posMs) / 20).coerceIn(-5L, 5L)
             }
             lastFrame = frame
-            if (durMs <= 0) durMs = player.duration.coerceAtLeast(0L)
+            if (durMs <= 0 && player.duration > 0) durMs = player.duration
             if (posMs > 0 && posMs - lastNote > 1000) {
                 lastNote = posMs
                 st.noteRecent(item, ep, posMs)
@@ -1785,7 +1785,7 @@ fun NativeDramaPlayRoot() {
         ) {
             val frac = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(fmtTime(posMs), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.width(38.dp))
+                Text(fmtTime(posMs), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.width(30.dp))
                 Spacer(Modifier.width(10.dp))
                 Box(
                     Modifier.weight(1f).height(22.dp)
@@ -1819,7 +1819,7 @@ fun NativeDramaPlayRoot() {
                     Box(Modifier.fillMaxWidth(frac).height(3.dp).clip(RoundedCornerShape(2.dp)).background(accent))
                 }
                 Spacer(Modifier.width(10.dp))
-                Text(fmtTime(durMs), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.width(38.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Text(fmtTime(durMs), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.width(30.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
             Spacer(Modifier.height(14.dp))
             if (isLand) {

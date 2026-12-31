@@ -1357,6 +1357,16 @@ fun NativeDramaPlayRoot() {
     var locked by remember { mutableStateOf(false) }
     var showCtl by remember { mutableStateOf(false) }
     var lastTapMs by remember { mutableStateOf(0L) }
+    var lockShow by remember { mutableStateOf(true) }
+    var lockShowAt by remember { mutableStateOf(0L) }
+    // 上锁后 3 秒锁自动隐藏（cheng 2026-12-31 定）
+    androidx.compose.runtime.LaunchedEffect(locked, lockShowAt) {
+        if (locked) {
+            lockShow = true
+            kotlinx.coroutines.delay(3000)
+            lockShow = false
+        } else lockShow = true
+    }
     val isLand = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
     // 横屏藏状态栏（cheng 2026-12-30 定），退出横屏/播放恢复
@@ -1475,7 +1485,11 @@ fun NativeDramaPlayRoot() {
         Box(
             Modifier.fillMaxSize().pointerInput(ep.id, locked) {
                 awaitEachGesture {
-                    if (locked) { awaitFirstDown(requireUnconsumed = false); return@awaitEachGesture }
+                    if (locked) {
+                        awaitFirstDown(requireUnconsumed = false)
+                        lockShowAt = System.currentTimeMillis()
+                        return@awaitEachGesture
+                    }
                     val down = awaitFirstDown(requireUnconsumed = false)
                     var dy = 0f
                     while (true) {
@@ -1684,11 +1698,10 @@ fun NativeDramaPlayRoot() {
             }
         }
         // 锁屏按钮：画面左侧（横屏），白线图标无文字，平时显示；上锁后只留它
-        if (isLand) {
+        if (isLand && lockShow) {
             Box(
                 Modifier.align(Alignment.CenterStart).padding(start = 14.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black.copy(alpha = 0.35f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
@@ -1727,7 +1740,7 @@ fun NativeDramaPlayRoot() {
             }
         }
         // 视频下全屏按钮（横屏退出全屏在右上角）
-        if (!isLand && showCtl && !locked) Box(
+        if (!isLand && showCtl && !locked && videoAspect >= 1f) Box(
             Modifier.align(Alignment.Center).offset(y = 136.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.Transparent)

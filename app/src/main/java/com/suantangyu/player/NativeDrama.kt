@@ -1348,8 +1348,10 @@ fun NativeDramaPlayRoot() {
     val accent = NativeDockStore.accent
     var playing by remember { mutableStateOf(true) }
     var videoAspect by remember { mutableStateOf(9f / 16f) }
-    var posMs by remember { mutableStateOf(0L) }
+    var posMs by remember(ep.id) { mutableStateOf(0L) }
     var durMs by remember(ep.id) { mutableStateOf(0L) }
+    var seeking by remember(ep.id) { mutableStateOf(false) }
+    var seekPos by remember(ep.id) { mutableStateOf(0L) }
     var danmakuOn by remember { mutableStateOf(false) }
     var danmakus by remember(ep.id) { mutableStateOf<List<dev.openhongguo.Danmaku>>(emptyList()) }
     var epSheet by remember { mutableStateOf(false) }
@@ -1428,26 +1430,17 @@ fun NativeDramaPlayRoot() {
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
+    // 照音乐播放页：200ms 直接读真实位置与总时长，不匀速推不校准不钉时长（cheng 2026-12-31）
     LaunchedEffect(ep.id) {
         var lastNote = 0L
-        var lastFrame = 0L
         while (true) {
-            kotlinx.coroutines.delay(16)
-            val frame = android.os.SystemClock.uptimeMillis()
-            val real = player.currentPosition.coerceAtLeast(0L)
-            // 进度匀速推、播放器报数校准，红头不抖（cheng 2026-12-31）
-            posMs = when {
-                !player.isPlaying -> real
-                kotlin.math.abs(real - posMs) > 2000 -> real
-                else -> posMs + (frame - lastFrame).coerceIn(0L, 50L) +
-                    ((real - posMs) / 20).coerceIn(-5L, 5L)
-            }
-            lastFrame = frame
-            if (durMs <= 0 && player.duration > 0) durMs = player.duration
+            if (!seeking) posMs = player.currentPosition.coerceAtLeast(0L)
+            if (player.duration > 0) durMs = player.duration
             if (posMs > 0 && posMs - lastNote > 1000) {
                 lastNote = posMs
                 st.noteRecent(item, ep, posMs)
             }
+            kotlinx.coroutines.delay(200)
         }
     }
     LaunchedEffect(danmakuOn, ep.id) {
@@ -1783,30 +1776,35 @@ fun NativeDramaPlayRoot() {
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = if (isLand) 12.dp else 15.dp)
         ) {
-            val frac = if (durMs > 0) (posMs.toFloat() / durMs).coerceIn(0f, 1f) else 0f
+            val shownPos = if (seeking) seekPos else posMs
+            val frac = if (durMs > 0) (shownPos.toFloat() / durMs).coerceIn(0f, 1f) else 0f
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(fmtTime(posMs), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.width(30.dp))
+                Text(fmtTime(shownPos), color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.width(30.dp))
                 Spacer(Modifier.width(10.dp))
                 Box(
                     Modifier.weight(1f).height(22.dp)
                         .pointerInput(durMs) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
-                                fun seekAt(x: Float) {
+                                // 照音乐页：拖动只记位置，松手才跳一次
+                                fun dragAt(x: Float) {
                                     if (durMs > 0 && size.width > 0) {
                                         val f = (x / size.width).coerceIn(0f, 1f)
-                                        player.seekTo((durMs * f).toLong())
-                                        posMs = (durMs * f).toLong()
+                                        seekPos = (durMs * f).toLong()
                                     }
                                 }
-                                seekAt(down.position.x)
+                                seeking = true
+                                dragAt(down.position.x)
                                 while (true) {
                                     val ev = awaitPointerEvent()
                                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                                     if (!ch.pressed) break
-                                    seekAt(ch.position.x)
+                                    dragAt(ch.position.x)
                                     ch.consume()
                                 }
+                                player.seekTo(seekPos)
+                                posMs = seekPos
+                                seeking = false
                             }
                         },
                     contentAlignment = Alignment.CenterStart

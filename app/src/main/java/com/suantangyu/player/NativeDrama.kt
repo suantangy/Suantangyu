@@ -1376,8 +1376,11 @@ fun NativeDramaPlayRoot() {
             val ctrl = act?.window?.let {
                 androidx.core.view.WindowCompat.getInsetsController(it, it.decorView)
             }
-            if (isLand) ctrl?.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
-            else ctrl?.show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+            if (isLand) {
+                ctrl?.systemBarsBehavior =
+                    androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                ctrl?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            } else ctrl?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         } catch (_: Exception) {
         }
     }
@@ -1387,7 +1390,7 @@ fun NativeDramaPlayRoot() {
                 val act = ctx as? android.app.Activity
                 act?.window?.let {
                     androidx.core.view.WindowCompat.getInsetsController(it, it.decorView)
-                        .show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                        .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
                 }
             } catch (_: Exception) {
             }
@@ -1429,9 +1432,17 @@ fun NativeDramaPlayRoot() {
     }
     LaunchedEffect(Unit) {
         var lastNote = 0L
+        var lastFrame = 0L
         while (true) {
-            androidx.compose.runtime.withFrameMillis { }
-            posMs = player.currentPosition.coerceAtLeast(0L)
+            val frame = androidx.compose.runtime.withFrameMillis { it }
+            val real = player.currentPosition.coerceAtLeast(0L)
+            // 进度匀速推、播放器报数校准，红头不抖（cheng 2026-12-31）
+            posMs = when {
+                !player.isPlaying -> real
+                kotlin.math.abs(real - posMs) > 600 -> real
+                else -> posMs + (frame - lastFrame).coerceIn(0L, 50L)
+            }
+            lastFrame = frame
             durMs = player.duration.coerceAtLeast(0L)
             if (posMs > 0 && posMs - lastNote > 1000) {
                 lastNote = posMs

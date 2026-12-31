@@ -1,4 +1,4 @@
-name: Build debug APK
+name: Build APK
 
 on:
   push:
@@ -57,7 +57,7 @@ jobs:
           keytool -list -keystore ~/.android/debug.keystore -storepass android 2>&1 | grep -E "SHA-256|androiddebugkey" || echo "home keystore unreadable"
           keytool -list -keystore app/debug.keystore -storepass android 2>&1 | grep -E "SHA-256|androiddebugkey" || echo "app keystore unreadable"
 
-      - name: Build debug APK
+      - name: Build APK
         run: ./gradle-9.8.0/bin/gradle assembleDebug --no-daemon
 
       - name: Upload APK
@@ -86,5 +86,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
-          TAG="v${VERSION}-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release.apk --title "酸汤鱼音乐 v${VERSION}" --generate-notes
+          TAG="v${VERSION}"
+          cp app/build/outputs/apk/release/app-release.apk "Suantangyu-${VERSION}.apk"
+          gh release create "$TAG" "Suantangyu-${VERSION}.apk" --title "酸汤鱼音乐 ${VERSION}" --notes-file RELEASE_NOTES.md

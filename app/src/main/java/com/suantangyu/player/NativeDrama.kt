@@ -1374,6 +1374,14 @@ fun NativeDramaPlayRoot() {
     }
     val isLand = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    // 短剧播放保持亮屏，退出恢复（cheng 2027-01-01）
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val act = ctx as? android.app.Activity
+        act?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose {
+            act?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
     // 横屏藏状态栏（cheng 2026-12-30 定），退出横屏/播放恢复
     androidx.compose.runtime.LaunchedEffect(isLand) {
         try {
@@ -1494,7 +1502,7 @@ fun NativeDramaPlayRoot() {
         }
         // 点按暂停/继续，上滑下一集、下滑上一集（cheng 2026-12-28）
         Box(
-            Modifier.fillMaxSize().pointerInput(ep.id, locked) {
+            Modifier.fillMaxSize().pointerInput(ep.id, locked, isLand) {
                 awaitEachGesture {
                     if (locked) {
                         awaitFirstDown(requireUnconsumed = false)
@@ -1515,8 +1523,15 @@ fun NativeDramaPlayRoot() {
                             ?.let { NativeDramaEngine.play(ctx, item, it) }
                         dy > 120f -> eps.firstOrNull { it.number == ep.number - 1 }
                             ?.let { NativeDramaEngine.play(ctx, item, it) }
-                        else -> {
-                            // 单击只出/藏顶栏底部，双击播放/暂停（cheng 2026-12-30 定）
+                        else -> if (!isLand) {
+                            // 竖屏单击画面播放/暂停（cheng 2027-01-01 定）
+                            if (player.isPlaying) {
+                                player.pause(); playing = false; showCtl = true
+                            } else {
+                                player.play(); playing = true; showCtl = false
+                            }
+                        } else {
+                            // 横屏单击只出/藏顶栏底部，双击播放/暂停（cheng 2026-12-30 定）
                             val now = System.currentTimeMillis()
                             if (now - lastTapMs < 350) {
                                 lastTapMs = 0L

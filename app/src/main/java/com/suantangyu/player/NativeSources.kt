@@ -79,11 +79,7 @@ object NativeSources {
                     JSONObject().put("id", "nianxin").put("name", "松间听雨")
                         .put("platform", "qq").put("platforms", JSONArray(ALL_PLATS))
                         .put("type", "api").put("url", "https://mcp.nianxinxz.com")
-                        .put("enabled", true).put("builtin", true),
-                    JSONObject().put("id", "ynx").put("name", "星河入梦")
-                        .put("platform", "qq").put("platforms", JSONArray(ALL_PLATS))
-                        .put("type", "api").put("url", "https://v.yuafeng.cn")
-                        .put("enabled", false).put("builtin", true)
+                        .put("enabled", true).put("builtin", true)
                 )
                 writeSrcArr(listToArr(list))
             } else {
@@ -97,7 +93,7 @@ object NativeSources {
                     val isCq = s.optString("id") == "changqing" ||
                         Regex("长青|淡月疏星|changqing|yinyue\\.haitangw\\.net", RegexOption.IGNORE_CASE)
                             .containsMatchIn(s.optString("name") + (s.optString("url")))
-                    !isYx && !isCq
+                    !isYx && !isCq && !isYnx(s)
                 })
                 if (list.size != before) changed = true
                 var hasSty = false

@@ -868,8 +868,6 @@ object NativeHomeEngine {
             recList = list.take(24)
             push()
         }
-        // 3.108.0：主页数据到位后试一次开机自动播放（内部有闩与守卫）
-        mainHandler.postDelayed({ maybeResumeLastPlay() }, 2500)
     }
 
     private fun refreshHomePlaylists() {

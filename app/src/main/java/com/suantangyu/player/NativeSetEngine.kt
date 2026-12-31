@@ -109,9 +109,7 @@ object NativeSetEngine {
         SegDef("segLikeFx", "红心动效", "点亮喜欢时播放的小动画",
             listOf("off" to "普通", "fish" to "金鱼", "duck" to "笨鸟", "blobs" to "彩团", "frog2" to "青蛙")),
         SegDef("segHomeFull", "首页全屏", "FongMi 融合模式：隐藏原生顶/底栏，用安全区避让（仅 edge/immersive）",
-            listOf("1" to "开启", "0" to "关闭")),
-        SegDef("segAutoPlay", "自动播放", "点「关闭」不自动播 · 点其他项即开启并播该板块",
-            listOf("off" to "关闭", "guess" to "猜你喜欢", "rec" to "为你推荐", "playlist" to "随机歌单", "rank" to "随机榜单"))
+            listOf("1" to "开启", "0" to "关闭"))
     )
 
     private fun segValue(id: String): String {
@@ -532,8 +530,8 @@ object NativeSetEngine {
                 if (raw.status in 200..299) {
                     val j = JSONObject(raw.bodyText)
                     val tag = (j.optString("tag_name")).removePrefix("v")
-                    val ver = tag.split("-")[0]
-                    if (ver.isNotEmpty() && cmpVer(ver, BuildConfig.VERSION_NAME) > 0) {
+                    val ver = tag
+                    if (ver.isNotEmpty() && cmpVer(ver.replace("-", "."), BuildConfig.VERSION_NAME.replace("-", ".")) > 0) {
                         updVer = ver
                         updUrl = j.optString("html_url")
                         updTag = j.optString("tag_name")
@@ -999,7 +997,7 @@ object NativeSetEngine {
                 try {
                     if (tag.isNotEmpty()) {
                         BaoBridge.instance?.downloadAndInstall(
-                            "https://gh-proxy.com/https://github.com/suantangy/suantangyu-shell/releases/download/" + tag + "/app-debug.apk",
+                            "https://gh-proxy.com/https://github.com/suantangy/Suantangyu/releases/download/" + tag + "/Suantangyu-" + tag.removePrefix("v") + ".apk",
                             u
                         )
                     } else if (u.isNotEmpty()) {

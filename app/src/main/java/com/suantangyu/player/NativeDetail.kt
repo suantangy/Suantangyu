@@ -549,9 +549,7 @@ fun NativeDetailRoot(onAction: (String, String) -> Unit) {
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationY = dragA.value
-                    scaleX = 0.94f + 0.06f * enterT.value
-                    scaleY = 0.94f + 0.06f * enterT.value
+                        translationY = (1f - enterT.value) * 0.10f * viewHpx + dragA.value
                         // 3.90.12：ratioA 改由详情视图 alpha 承担
                         alpha = enterA.value
                     }

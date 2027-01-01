@@ -17,8 +17,8 @@ android {
         applicationId = "com.suantangyu.player"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1004
-        versionName = "3.0-202701011835"
+        versionCode = 1005
+        versionName = "3.0-202701011848"
         // 红果 SDK 原生库四架构各 8MB，cheng 定只留 arm64（-854）
         ndk {
             abiFilters += listOf("arm64-v8a")

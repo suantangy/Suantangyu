@@ -1815,8 +1815,8 @@ fun NativePlayerRoot(
     val toolContext = LocalContext.current
     val toolHaptic = LocalHapticFeedback.current
     val defaultToolOrder = listOf(
-        "speed", "quality", "sleep", "poster", "roam",
-        "danmaku", "eq", "cover", "ktv", "more"
+        "poster", "roam", "cover", "ktv", "eq",
+        "danmaku", "quality", "speed", "sleep", "more"
     )
     var toolOrder by remember {
         val saved = (NativeStorage.get("aq_tools_order") ?: "")

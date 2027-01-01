@@ -374,7 +374,7 @@ object NativeDramaEngine {
                     if (gen != detailGen) return@withContext
                     st.detailLoading = false
                     st.episodes = eps.items
-                    if (full != null) st.detail = DramaItem.of(full)
+                    if (full != null) st.detail = DramaItem.of(full).let { if (item.cover.isNotEmpty()) it.copy(cover = item.cover) else it }
                 }
             } catch (_: Exception) {
                 withContext(Dispatchers.Main) {
@@ -1057,7 +1057,7 @@ fun NativeDramaDetailRoot() {
             }
             .background(Color(0xFF0C0C0E))
     ) {
-        val wallBmp = CoverBitmap(item.cover, full = true)
+        val wallBmp = CoverBitmap(item.cover, full = true) ?: CoverBitmap(item.cover, tile = true)
         if (wallBmp != null && android.os.Build.VERSION.SDK_INT >= 31) {
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(0.dp))) {
                 Box(
@@ -1174,7 +1174,7 @@ private fun DramaHero(item: DramaItem, rec: DramaRecent?, accent: Color) {
     val ctx = LocalContext.current
     val heroH = 460.dp
     Box(Modifier.fillMaxWidth().height(heroH).clipToBounds()) {
-        val bmp = CoverBitmap(item.cover, full = true)
+        val bmp = CoverBitmap(item.cover, full = true) ?: CoverBitmap(item.cover, tile = true)
         if (bmp != null) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val iw = bmp.width.toFloat()
@@ -1352,6 +1352,7 @@ fun NativeDramaPlayRoot() {
     var playing by remember { mutableStateOf(true) }
     var videoAspect by remember { mutableStateOf(9f / 16f) }
     var posMs by remember(ep.id) { mutableStateOf(0L) }
+    var dmPos by remember(ep.id) { mutableStateOf(0L) }
     var durMs by remember(ep.id) { mutableStateOf(0L) }
     var seeking by remember(ep.id) { mutableStateOf(false) }
     var seekPos by remember(ep.id) { mutableStateOf(0L) }
@@ -1452,6 +1453,13 @@ fun NativeDramaPlayRoot() {
                 st.noteRecent(item, ep, posMs)
             }
             kotlinx.coroutines.delay(200)
+        }
+    }
+    LaunchedEffect(danmakuOn, ep.id) {
+        if (!danmakuOn) return@LaunchedEffect
+        while (true) {
+            androidx.compose.runtime.withFrameMillis { }
+            dmPos = player.currentPosition.coerceAtLeast(0L)
         }
     }
     LaunchedEffect(danmakuOn, ep.id) {
@@ -1585,9 +1593,9 @@ fun NativeDramaPlayRoot() {
                     }
                     map
                 }
-                val active = danmakus.filter { posMs - it.offsetMs in 0..8000 }
+                val active = danmakus.filter { dmPos - it.offsetMs in 0..8000 }
                 active.take(40).forEach { d ->
-                    val frac = (posMs - d.offsetMs) / 8000f
+                    val frac = (dmPos - d.offsetMs) / 8000f
                     val textW = d.text.length * 15f + 24f
                     val lane = laneMap[d.id] ?: -1
                     if (lane < 0) return@forEach

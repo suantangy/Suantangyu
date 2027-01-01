@@ -1112,7 +1112,19 @@ fun NativeHomeRoot(onAction: (String, String) -> Unit) {
                                     }
                                     Row(
                                         Modifier.fillMaxWidth()
-                                            .homePress { onAction("aiMusic", idx.toString()) }
+                                            .combinedClickable(
+                                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                                indication = null,
+                                                onClick = { onAction("aiMusic", idx.toString()) },
+                                                onLongClick = {
+                                                    NativeSongSheetStore.show(
+                                                        liked = row.fav,
+                                                        onPlay = { onAction("aiMusic", idx.toString()) },
+                                                        onLike = { onAction("aiMusicLike", idx.toString()) },
+                                                        onDownload = { onAction("aiMusicDownload", idx.toString()) }
+                                                    )
+                                                }
+                                            )
                                             .padding(horizontal = 14.dp, vertical = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {

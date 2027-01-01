@@ -960,6 +960,11 @@ object NativeHomeEngine {
                 }
             }
             "aiMusic" -> aiMusicList.getOrNull(idx)?.let { playQueue(aiMusicList, it) }
+            "aiMusicDownload" -> aiMusicList.getOrNull(idx)?.let {
+                if (!NativeDownloads.download(it.toString())) {
+                    runJs("window.__aqDownloadSong&&window.__aqDownloadSong('" + escJs(it.toString()) + "')")
+                }
+            }
             "mood" -> {
                 val moods = listOf(
                     "开心" to "欢快", "emo" to "伤感", "深夜" to "深夜", "运动" to "燃",

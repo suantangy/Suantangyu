@@ -348,8 +348,8 @@ fun NativeDetailRoot(onAction: (String, String) -> Unit) {
             if (!shown) {
                 shown = true
                 st.rootShown = true
-                enterT.snapTo(0f)
-                enterA.snapTo(0f)
+                enterT.snapTo(1f)
+                enterA.snapTo(1f)
                 dragA.snapTo(0f)
                 ratioA.snapTo(1f)
                 // 3.90.12：视图 alpha 同步复位，防重开时墙晚一帧
@@ -365,8 +365,8 @@ fun NativeDetailRoot(onAction: (String, String) -> Unit) {
             // 230ms，发跳不丝滑
             // 3.87.11：打开时长对齐上游（am-4u2）原值 420/320——详情页
             // 整套从上游搬来时漂成了 450/360，cheng 定改回
-            launch { withFrameNanos { }; enterT.animateTo(1f, tween(420, easing = DetailEase)) }
-            launch { withFrameNanos { }; enterA.animateTo(1f, tween(320, easing = CssEase)) }
+            
+            
             // 关闭动画中途又被打开（极快连点）：把滑出量收回来
             if (dragA.value != 0f) {
                 launch { dragA.animateTo(0f, tween(250, easing = DetailEase)) }
@@ -515,7 +515,7 @@ fun NativeDetailRoot(onAction: (String, String) -> Unit) {
                     }
                     .background(Color(0xFF0C0C0E))
             ) {
-                val wallBmp = CoverBitmap(st.wallCover.ifEmpty { st.cover }, full = true)
+                val wallBmp = CoverBitmap(st.wallCover.ifEmpty { st.cover }, full = true) ?: CoverBitmap(st.wallCover.ifEmpty { st.cover }, tile = true)
                 if (wallBmp != null && Build.VERSION.SDK_INT >= 31) {
                     Box(Modifier.fillMaxSize().clipToBounds()) {
                         Box(
@@ -658,7 +658,7 @@ private fun DetailHero(
             // 外溢必须裁掉——3.87.2 实测底部漏出一条未渐隐的亮蓝线
             .clipToBounds()
     ) {
-        val bmp = CoverBitmap(st.cover, full = true)
+        val bmp = CoverBitmap(st.cover, full = true) ?: CoverBitmap(st.cover, tile = true)
         if (bmp != null) {
             // 3.87.3：封面渐隐不用 BlendMode.DstIn——3.87.0-3.87.2 实测
             // 渐隐区里墙透不上来、整片压成黑带（播放全部按钮周围发黑，

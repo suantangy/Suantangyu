@@ -830,11 +830,11 @@ fun NativeBookDetailRoot() {
             gestureClosing = false
             if (!shown) {
                 shown = true
-                enterT.snapTo(0f); enterA.snapTo(0f)
+                enterT.snapTo(1f); enterA.snapTo(1f)
                 dragA.snapTo(0f); ratioA.snapTo(1f)
             }
-            launch { withFrameNanos { }; enterT.animateTo(1f, tween(420, easing = DetailEase)) }
-            launch { withFrameNanos { }; enterA.animateTo(1f, tween(320, easing = CssEase)) }
+            
+            
             if (dragA.value != 0f) launch { dragA.animateTo(0f, tween(250, easing = DetailEase)) }
             if (ratioA.value != 1f) launch { ratioA.animateTo(1f, tween(200, easing = CssEase)) }
         } else if (shown) {
@@ -925,7 +925,7 @@ fun NativeBookDetailRoot() {
                 .background(Color(0xFF0C0C0E))
         ) {
         // 模糊墙：照音乐详情页（封面放大模糊＋压暗）
-        val wallBmp = CoverBitmap(book.cover, full = true)
+        val wallBmp = CoverBitmap(book.cover, full = true) ?: CoverBitmap(book.cover, tile = true)
         if (wallBmp != null && android.os.Build.VERSION.SDK_INT >= 31) {
             Box(Modifier.fillMaxSize().clipToBounds()) {
                 Box(
@@ -1074,7 +1074,7 @@ private fun BookHero(book: BookItem, shelf: ShelfEntry?, accent: Color) {
     val st = NativeBookStore
     val heroH = 460.dp
     Box(Modifier.fillMaxWidth().height(heroH).clipToBounds()) {
-        val bmp = CoverBitmap(book.cover, full = true)
+        val bmp = CoverBitmap(book.cover, full = true) ?: CoverBitmap(book.cover, tile = true)
         if (bmp != null) {
             // 封面渐隐：分带 alpha 直画，参数与音乐详情页一致
             Canvas(Modifier.fillMaxSize()) {

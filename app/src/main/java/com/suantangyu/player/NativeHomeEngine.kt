@@ -438,7 +438,9 @@ object NativeHomeEngine {
             val a = saved.optJSONArray("songs")
             if (a != null) {
                 val l = ArrayList<JSONObject>()
-                for (i in 0 until a.length()) a.optJSONObject(i)?.let { l.add(it) }
+                for (i in 0 until a.length()) a.optJSONObject(i)?.let {
+                    if (it.optString("source", p) == p) l.add(it)
+                }
                 songs = l
             }
             off = saved.optInt("off", 0)
@@ -464,7 +466,9 @@ object NativeHomeEngine {
         val saved = loadHotSaved(p) ?: return
         val a = saved.optJSONArray("songs") ?: return
         val songs = ArrayList<JSONObject>()
-        for (i in 0 until a.length()) a.optJSONObject(i)?.let { songs.add(it) }
+        for (i in 0 until a.length()) a.optJSONObject(i)?.let {
+            if (it.optString("source", p) == p) songs.add(it)
+        }
         if (songs.size <= 8) return
         val off = saved.optInt("off", 0)
         hotSongs = songs

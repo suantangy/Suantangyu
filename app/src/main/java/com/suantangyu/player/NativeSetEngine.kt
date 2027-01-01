@@ -532,7 +532,7 @@ object NativeSetEngine {
         AqData.io.execute {
             try {
                 val raw = LxHttp.raw(
-                    "https://m.858600.xyz/api/shell-release", "GET",
+                    "https://api.github.com/repos/suantangy/Suantangyu/releases/latest", "GET",
                     emptyMap(), null, 30
                 )
                 if (raw.status in 200..299) {

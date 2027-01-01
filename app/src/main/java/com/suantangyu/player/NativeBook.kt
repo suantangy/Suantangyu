@@ -830,11 +830,13 @@ fun NativeBookDetailRoot() {
             gestureClosing = false
             if (!shown) {
                 shown = true
-                enterT.snapTo(1f); enterA.snapTo(1f)
+                enterT.snapTo(0f); enterA.snapTo(0f)
                 dragA.snapTo(0f); ratioA.snapTo(1f)
             }
             
             
+            launch { withFrameNanos { }; enterT.animateTo(1f, tween(280, easing = DetailEase)) }
+            launch { withFrameNanos { }; enterA.animateTo(1f, tween(220, easing = CssEase)) }
             if (dragA.value != 0f) launch { dragA.animateTo(0f, tween(250, easing = DetailEase)) }
             if (ratioA.value != 1f) launch { ratioA.animateTo(1f, tween(200, easing = CssEase)) }
         } else if (shown) {
@@ -919,7 +921,9 @@ fun NativeBookDetailRoot() {
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer {
-                    translationY = (1f - enterT.value) * 0.10f * viewHpx + dragA.value
+                    translationY = dragA.value
+                    scaleX = 0.94f + 0.06f * enterT.value
+                    scaleY = 0.94f + 0.06f * enterT.value
                     alpha = enterA.value
                 }
                 .background(Color(0xFF0C0C0E))

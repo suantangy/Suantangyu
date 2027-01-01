@@ -348,8 +348,8 @@ fun NativeDetailRoot(onAction: (String, String) -> Unit) {
             if (!shown) {
                 shown = true
                 st.rootShown = true
-                enterT.snapTo(1f)
-                enterA.snapTo(1f)
+                enterT.snapTo(0f)
+                enterA.snapTo(0f)
                 dragA.snapTo(0f)
                 ratioA.snapTo(1f)
                 // 3.90.12：视图 alpha 同步复位，防重开时墙晚一帧
@@ -549,7 +549,9 @@ fun NativeDetailRoot(onAction: (String, String) -> Unit) {
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationY = (1f - enterT.value) * 0.10f * viewHpx + dragA.value
+                        translationY = dragA.value
+                    scaleX = 0.94f + 0.06f * enterT.value
+                    scaleY = 0.94f + 0.06f * enterT.value
                         // 3.90.12：ratioA 改由详情视图 alpha 承担
                         alpha = enterA.value
                     }

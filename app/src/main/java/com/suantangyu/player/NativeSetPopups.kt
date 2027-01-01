@@ -651,7 +651,23 @@ private fun UpdatePopup(
                 style = searchTextStyle(14f, 22.4f, pal.label2)
             )
             Spacer(Modifier.height(18.dp))
-            Row {
+            if (BaoBridge.updPct >= 0) {
+                Box(
+                    Modifier.fillMaxWidth().height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)).background(pal.label2.copy(alpha = 0.2f))
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth(BaoBridge.updPct / 100f).height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)).background(NativeDockStore.accent)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "${BaoBridge.updPct}%  ${"%.1f".format(BaoBridge.updBytes / 1048576.0)} / ${"%.1f".format(BaoBridge.updTotal / 1048576.0)} MB",
+                    textAlign = TextAlign.Center,
+                    style = searchTextStyle(13f, 18f, pal.label2)
+                )
+            } else Row {
                 PopGhostBtn(
                     "取消", pal, Modifier.weight(1f)
                 ) { onAction("updCancel", "", "") }

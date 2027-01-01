@@ -8,6 +8,8 @@ import android.os.Build
 import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
@@ -25,6 +27,9 @@ class BaoBridge(private val activity: MainActivity) {
         // 3.106.0：原生资料库引擎要直接读本地音乐缓存/触发导入与重扫
         @Volatile
         var instance: BaoBridge? = null
+        var updPct by androidx.compose.runtime.mutableStateOf(-1)
+        var updBytes by androidx.compose.runtime.mutableStateOf(0L)
+        var updTotal by androidx.compose.runtime.mutableStateOf(0L)
     }
 
     init {
@@ -119,8 +124,20 @@ class BaoBridge(private val activity: MainActivity) {
                     )
                     conn.connect()
                     if (conn.responseCode !in 200..299) continue
+                    val total = conn.contentLengthLong
+                    activity.runOnUiThread { updTotal = total; updBytes = 0L; updPct = 0 }
                     conn.inputStream.use { input ->
-                        FileOutputStream(file).use { output -> input.copyTo(output) }
+                        FileOutputStream(file).use { output ->
+                            val buf = ByteArray(65536); var done = 0L; var n: Int
+                            while (input.read(buf).also { n = it } > 0) {
+                                output.write(buf, 0, n); done += n
+                                val d = done
+                                activity.runOnUiThread {
+                                    updBytes = d
+                                    updPct = if (total > 0) (d * 100 / total).toInt() else -1
+                                }
+                            }
+                        }
                     }
                     // APK 约 5~6MB，小于 1MB 基本是错误页/空文件，不算成功
                     if (file.exists() && file.length() > 1_000_000) {
@@ -131,6 +148,7 @@ class BaoBridge(private val activity: MainActivity) {
                 }
             }
             val file = downloaded
+            activity.runOnUiThread { updPct = -1 }
             if (file == null) {
                 activity.runOnUiThread {
                     try { Toast.makeText(activity, "下载失败，已改用浏览器下载", Toast.LENGTH_LONG).show() } catch (_: Exception) {}

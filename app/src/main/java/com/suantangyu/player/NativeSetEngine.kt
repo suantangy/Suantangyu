@@ -1005,11 +1005,6 @@ object NativeSetEngine {
             "updGo" -> {
                 val u = updUrl
                 val tag = updTag
-                overlay = ""
-                updVer = ""
-                updUrl = ""
-                updTag = ""
-                push()
                 try {
                     if (tag.isNotEmpty()) {
                         BaoBridge.instance?.downloadAndInstall(

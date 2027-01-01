@@ -87,7 +87,7 @@ object NativeCreateStore {
     var keyDialog by mutableStateOf(false)
     var dialogCount by mutableStateOf(0) // -719 卡片在场计数，返回先关卡
     var backSignal by mutableStateOf(0)
-    var tabOn by mutableStateOf(NativeStorage.get("aq_create_tab") != "0") // -721 页签开关
+    var tabOn by mutableStateOf(NativeStorage.get("aq_create_tab") == "1") // -721 页签开关
     var keySet by mutableStateOf((NativeStorage.get("aq_suno_key") ?: "").trim().isNotEmpty()) // -724 设置按钮立刻翻
     var loaded = false
 

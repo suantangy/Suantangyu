@@ -79,7 +79,7 @@ object NativeSources {
                     JSONObject().put("id", "nianxin").put("name", "松间听雨")
                         .put("platform", "qq").put("platforms", JSONArray(ALL_PLATS))
                         .put("type", "api").put("url", "https://mcp.nianxinxz.com")
-                        .put("enabled", true).put("builtin", true)
+                        .put("enabled", false).put("builtin", true)
                 )
                 writeSrcArr(listToArr(list))
             } else {

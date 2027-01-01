@@ -445,7 +445,7 @@ object NativeHomeEngine {
             effDate = saved.optString("date", "").ifEmpty { today }
         }
         if (saved == null || saved.optString("date", "") != today || songs.isEmpty()) {
-            val fresh = try { AqData.fetchPool(AqData.HOT_KW, 30, emptySet(), 8) } catch (_: Exception) { emptyList() }
+            val fresh = try { AqData.fetchPool(AqData.HOT_KW, 30, emptySet(), 8, noQqFallback = true) } catch (_: Exception) { emptyList() }
             if (fresh.size >= 8) {
                 songs = fresh; off = 0; effDate = today
             } else if (songs.isEmpty()) {
@@ -777,7 +777,7 @@ object NativeHomeEngine {
             val plat = AqData.plat()
             val pool = ArrayList<JSONObject>(); val seen = HashSet<String>()
             for (kw in listOf("AI翻唱", "AI歌曲")) for (page in 1..2) {
-                val r = try { AqData.searchSongs(kw, page, plat) } catch (_: Exception) { emptyList() }
+                val r = try { AqData.searchSongs(kw, page, plat, noQqFallback = true) } catch (_: Exception) { emptyList() }
                 for (s in r) if (seen.add(AqData.keyOf(s))) pool.add(s)
             }
             if (gen != loadGen) return@execute
@@ -820,8 +820,8 @@ object NativeHomeEngine {
             var list = try { AqData.fetchRadarSongs(24, guessList, guessPool) } catch (_: Exception) { emptyList() }
             if (gen != loadGen) return@execute
             if (list.isEmpty()) {
-                val a = try { AqData.searchSongs("流行") } catch (_: Exception) { emptyList() }
-                val b = try { AqData.searchSongs("华语热歌") } catch (_: Exception) { emptyList() }
+                val a = try { AqData.searchSongs("流行", noQqFallback = true) } catch (_: Exception) { emptyList() }
+                val b = try { AqData.searchSongs("华语热歌", noQqFallback = true) } catch (_: Exception) { emptyList() }
                 list = a + b
             }
             if (list.isNotEmpty()) {

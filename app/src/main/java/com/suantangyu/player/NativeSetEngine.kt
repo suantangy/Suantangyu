@@ -123,7 +123,7 @@ object NativeSetEngine {
                 "segNpStyle" -> NativeStorage.get("aq_np_style") ?: "classic"
                 "segNpSeek" -> (NativeStorage.get("aq_np_seek") ?: "orbit").let { if (it == "glow") "wave" else it }
                 "segLikeFx" -> {
-                    val fx = NativeStorage.get("aq_like_fx") ?: "fish"
+                    val fx = NativeStorage.get("aq_like_fx") ?: "off"
                     if (fx in listOf("off", "fish", "duck", "blobs", "frog2")) fx else "fish"
                 }
                 "segHomeFull" -> if (NativeStorage.get("aq_home_full") == "1") "1" else "0"
@@ -511,11 +511,19 @@ object NativeSetEngine {
         val pa = a.split(".")
         val pb = b.split(".")
         for (i in 0 until maxOf(pa.size, pb.size)) {
-            val x = (pa.getOrNull(i) ?: "0").toIntOrNull() ?: 0
-            val y = (pb.getOrNull(i) ?: "0").toIntOrNull() ?: 0
+            val x = (pa.getOrNull(i) ?: "0").toLongOrNull() ?: 0L
+            val y = (pb.getOrNull(i) ?: "0").toLongOrNull() ?: 0L
             if (x != y) return if (x < y) -1 else 1
         }
         return 0
+    }
+
+    private fun toastUpd(msg: String) {
+        try {
+            MainActivity.instance?.runOnUiThread {
+                android.widget.Toast.makeText(MainActivity.instance, msg, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Exception) { }
     }
 
     private fun checkUpdate() {
@@ -537,9 +545,14 @@ object NativeSetEngine {
                         updTag = j.optString("tag_name")
                         overlay = "update"
                         push()
+                    } else {
+                        toastUpd("已是最新版本")
                     }
+                } else {
+                    toastUpd("检查更新失败，请稍后再试")
                 }
             } catch (_: Exception) {
+                toastUpd("检查更新失败，请稍后再试")
             } finally {
                 updChecking = false
             }
@@ -715,7 +728,7 @@ object NativeSetEngine {
                 toast("进度条：" + (lab[s] ?: s))
             }
             "segLikeFx" -> {
-                NativeStorage.set("aq_like_fx", v.ifEmpty { "fish" })
+                NativeStorage.set("aq_like_fx", v.ifEmpty { "off" })
             }
             "segHomeFull" -> {
                 NativeStorage.set("aq_home_full", if (v == "1") "1" else "0")

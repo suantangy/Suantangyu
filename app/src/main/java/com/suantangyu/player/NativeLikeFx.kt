@@ -60,7 +60,7 @@ object NativeLikeFxStore {
     var pendingAt = 0L
 
     fun play() {
-        val fx = NativeStorage.get("aq_like_fx") ?: "fish"
+        val fx = NativeStorage.get("aq_like_fx") ?: "off"
         if (fx == "off") return
         kind = if (fx in setOf("fish", "duck", "blobs", "frog2")) fx else "fish"
         val exact = if (System.currentTimeMillis() - pendingAt < 2000) anchors[pendingId] else null

@@ -645,7 +645,7 @@ object AqData {
         return emptyList()
     }
 
-    fun searchSongs(kw: String, page: Int = 1, platOverride: String? = null): List<JSONObject> {
+    fun searchSongs(kw: String, page: Int = 1, platOverride: String? = null, noQqFallback: Boolean = false): List<JSONObject> {
         val p = platOverride ?: plat()
         var list: List<JSONObject> = try {
             when (p) {
@@ -658,7 +658,7 @@ object AqData {
         } catch (_: Exception) {
             emptyList()
         }
-        if (list.isEmpty() && p != "qq") {
+        if (list.isEmpty() && p != "qq" && !noQqFallback) {
             try {
                 list = searchQQ(kw, page)
             } catch (_: Exception) {
@@ -2462,12 +2462,12 @@ object AqData {
         }
     }
 
-    fun fetchPool(kwPool: List<String>, count: Int, excludeSet: Set<String>, kwPickCount: Int): List<JSONObject> {
+    fun fetchPool(kwPool: List<String>, count: Int, excludeSet: Set<String>, kwPickCount: Int, noQqFallback: Boolean = false): List<JSONObject> {
         var maxPerArtist = 1
         val picks = shuffleAny(kwPool).take(maxOf(kwPickCount, 5))
         val p = plat()
         val chunks = ArrayList<List<JSONObject>>()
-        val futs = picks.map { k -> io.submit<List<JSONObject>> { searchSongs(k) } }
+        val futs = picks.map { k -> io.submit<List<JSONObject>> { searchSongs(k, noQqFallback = noQqFallback) } }
         for (f in futs) chunks.add(withTimeoutF(f, 4500) ?: emptyList())
         val out = ArrayList<JSONObject>()
         val seen = HashSet(excludeSet)
@@ -2487,7 +2487,7 @@ object AqData {
         for (arr in chunks) {
             shuffleL(arr).take(8).forEach { tryPush(it) }
         }
-        if (out.isEmpty() && p != "qq") {
+        if (out.isEmpty() && p != "qq" && !noQqFallback) {
             val futs2 = picks.map { k -> io.submit<List<JSONObject>> { searchQQ(k) } }
             val chunks2 = futs2.map { withTimeoutF(it, 3500) ?: emptyList() }
             for (arr in chunks2) shuffleL(arr).take(8).forEach { tryPush(it) }
@@ -2642,7 +2642,7 @@ object AqData {
         addPool(buckets["net"], true)
         if (pool.size < 40) {
             try {
-                val extra = fetchPool(listOf("热歌榜", "新歌榜", "华语热歌", "华语新歌", "飙升", "网络热歌", "流行热歌", "抖音热歌"), 48, seenPool, 6)
+                val extra = fetchPool(listOf("热歌榜", "新歌榜", "华语热歌", "华语新歌", "飙升", "网络热歌", "流行热歌", "抖音热歌"), 48, seenPool, 6, noQqFallback = true)
                 for (s in extra) {
                     val mid = s.optString("songmid", "")
                     if (mid.isEmpty() || !seenPool.add(mid)) continue
@@ -2763,7 +2763,7 @@ object AqData {
                 emptyList()
             }
         }
-        val kwFuts = kwJobs.map { (g, q) -> g to io.submit<List<JSONObject>> { searchSongs(q) } }
+        val kwFuts = kwJobs.map { (g, q) -> g to io.submit<List<JSONObject>> { searchSongs(q, noQqFallback = true) } }
         try {
             val bucketBoard = shuffleL(withTimeoutF(boardFut, 7000) ?: emptyList())
             val byGenre = HashMap<String, ArrayList<JSONObject>>()
@@ -2834,7 +2834,7 @@ object AqData {
         }
         val kws = shuffleAny(listOf("流行", "华语热歌", "抖音热歌", "独立音乐", "民谣", "电子", "说唱", "轻音乐", "R&B", "摇滚", "经典老歌", "新歌"))
         val need = minOf(size, 24)
-        val searchFuts = kws.take(5).map { kw -> io.submit<List<JSONObject>> { searchSongs(kw) } }
+        val searchFuts = kws.take(5).map { kw -> io.submit<List<JSONObject>> { searchSongs(kw, noQqFallback = true) } }
         val chartFut = io.submit<List<JSONObject>> {
             try {
                 val rec = fetchRecommendFromCharts(maxOf(16, size), false)
@@ -2867,7 +2867,7 @@ object AqData {
             }
         }
         if (out.size < 8) {
-            val moreFuts = kws.subList(5, minOf(9, kws.size)).map { kw -> io.submit<List<JSONObject>> { searchSongs(kw) } }
+            val moreFuts = kws.subList(5, minOf(9, kws.size)).map { kw -> io.submit<List<JSONObject>> { searchSongs(kw, noQqFallback = true) } }
             for (f in moreFuts) {
                 val list = withTimeoutF(f, 4000) ?: continue
                 for (s in list) {

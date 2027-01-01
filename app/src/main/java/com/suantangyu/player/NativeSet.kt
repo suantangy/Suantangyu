@@ -967,7 +967,7 @@ fun NativeSetRoot(onAction: (String, String, String) -> Unit) {
                             SetCard(pal) {
                                 SetHeadRow(
                                     "AI服务",
-                                    "使用自己的 API Key 接入大模型，驱动智能推荐、AI创作等功能",
+                                    "填自己的 Key，开启智能推荐、歌曲故事和 AI 搜索",
                                     pal, divider = false
                                 )
                                 SetHairline(pal)
@@ -992,7 +992,7 @@ fun NativeSetRoot(onAction: (String, String, String) -> Unit) {
                             SetCard(pal) {
                                 SetHeadRow(
                                     "底部页签",
-                                    "AI创作关掉只藏入口；电台/听书关掉同时停播退出",
+                                    "关掉的页签不在底部显示",
                                     pal, divider = false
                                 )
                                 Box(

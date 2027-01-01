@@ -1,3 +1,5 @@
+![酸汤鱼音乐](docs/banner.png)
+
 # 酸汤鱼音乐 Suantangyu
 
 集音乐播放、电台直播、有声听书、短剧观看与 AI 音乐创作于一体的 Android 应用。
@@ -12,7 +14,9 @@
 
 ## 下载安装
 
-前往 [Releases](../../releases) 页面下载最新版本，安装包命名格式为 `Suantangyu-3.0-YYYYMMDDHHmm.apk`。
+夸克网盘下载：https://pan.quark.cn/s/4182506065e7
+
+也可以前往 [Releases](../../releases) 页面下载最新版本，安装包命名格式为 `Suantangyu-3.0-YYYYMMDDHHmm.apk`。
 
 系统要求：Android 64 位设备（arm64-v8a）。
 

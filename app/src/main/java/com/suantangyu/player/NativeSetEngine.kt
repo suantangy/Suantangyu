@@ -531,17 +531,14 @@ object NativeSetEngine {
         updChecking = true
         AqData.io.execute {
             try {
-                // 先走自有 CF 代理，挂了直连 GitHub 兜底（cheng 2027-01-01 定）
-                var raw = try {
-                    LxHttp.raw("https://m.858600.xyz/api/shell-release", "GET", emptyMap(), null, 15)
-                } catch (_: Exception) { null }
-                if (raw == null || raw.status !in 200..299) {
-                    raw = LxHttp.raw(
-                        "https://api.github.com/repos/suantangy/Suantangyu/releases/latest", "GET",
-                        emptyMap(), null, 30
-                    )
+                // 全部走代理：gh-proxy → 自有 wnfd 代理 → 直连兜底（cheng 2027-01-01 定，网页版停用）
+                val api = "https://api.github.com/repos/suantangy/Suantangyu/releases/latest"
+                var raw: LxHttp.Raw? = null
+                for (u in listOf("https://gh-proxy.com/$api", "https://wnfd.858600.xyz/$api", api)) {
+                    raw = try { LxHttp.raw(u, "GET", emptyMap(), null, 20) } catch (_: Exception) { null }
+                    if (raw != null && raw.status in 200..299 && raw.bodyText.contains("tag_name")) break
                 }
-                if (raw.status in 200..299) {
+                if (raw != null && raw.status in 200..299) {
                     val j = JSONObject(raw.bodyText)
                     val tag = (j.optString("tag_name")).removePrefix("v")
                     val ver = tag

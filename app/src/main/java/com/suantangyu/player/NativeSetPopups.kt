@@ -651,7 +651,18 @@ private fun UpdatePopup(
                 style = searchTextStyle(14f, 22.4f, pal.label2)
             )
             Spacer(Modifier.height(18.dp))
+            Row {
+                PopGhostBtn(
+                    "取消", pal, Modifier.weight(1f)
+                ) { if (BaoBridge.updPct < 0) onAction("updCancel", "", "") }
+                Spacer(Modifier.width(10.dp))
+                PopPinkBtn(
+                    if (BaoBridge.updPct >= 0) "正在下载" else "下载",
+                    Modifier.weight(1f), height = 45.dp
+                ) { if (BaoBridge.updPct < 0) onAction("updGo", "", "") }
+            }
             if (BaoBridge.updPct >= 0) {
+                Spacer(Modifier.height(16.dp))
                 Box(
                     Modifier.fillMaxWidth().height(6.dp)
                         .clip(RoundedCornerShape(3.dp)).background(pal.label2.copy(alpha = 0.2f))
@@ -667,14 +678,6 @@ private fun UpdatePopup(
                     textAlign = TextAlign.Center,
                     style = searchTextStyle(13f, 18f, pal.label2)
                 )
-            } else Row {
-                PopGhostBtn(
-                    "取消", pal, Modifier.weight(1f)
-                ) { onAction("updCancel", "", "") }
-                Spacer(Modifier.width(10.dp))
-                PopPinkBtn(
-                    "下载", Modifier.weight(1f), height = 45.dp
-                ) { onAction("updGo", "", "") }
             }
         }
     }

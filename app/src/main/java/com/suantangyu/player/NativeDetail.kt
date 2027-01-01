@@ -515,7 +515,7 @@ fun NativeDetailRoot(onAction: (String, String) -> Unit) {
                     }
                     .background(Color(0xFF0C0C0E))
             ) {
-                val wallBmp = CoverBitmap(st.wallCover.ifEmpty { st.cover }, full = true) ?: CoverBitmap(st.wallCover.ifEmpty { st.cover }, tile = true)
+                val wallBmp = CoverBitmap(st.wallCover.ifEmpty { st.cover }, full = true)
                 if (wallBmp != null && Build.VERSION.SDK_INT >= 31) {
                     Box(Modifier.fillMaxSize().clipToBounds()) {
                         Box(
@@ -658,7 +658,7 @@ private fun DetailHero(
             // 外溢必须裁掉——3.87.2 实测底部漏出一条未渐隐的亮蓝线
             .clipToBounds()
     ) {
-        val bmp = CoverBitmap(st.cover, full = true) ?: CoverBitmap(st.cover, tile = true)
+        val bmp = CoverBitmap(st.cover, full = true)
         if (bmp != null) {
             // 3.87.3：封面渐隐不用 BlendMode.DstIn——3.87.0-3.87.2 实测
             // 渐隐区里墙透不上来、整片压成黑带（播放全部按钮周围发黑，

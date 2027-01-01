@@ -367,6 +367,8 @@ fun NativeDetailRoot(onAction: (String, String) -> Unit) {
             // 整套从上游搬来时漂成了 450/360，cheng 定改回
             
             
+            launch { withFrameNanos { }; enterT.animateTo(1f, tween(420, easing = DetailEase)) }
+            launch { withFrameNanos { }; enterA.animateTo(1f, tween(320, easing = CssEase)) }
             // 关闭动画中途又被打开（极快连点）：把滑出量收回来
             if (dragA.value != 0f) {
                 launch { dragA.animateTo(0f, tween(250, easing = DetailEase)) }

@@ -920,6 +920,12 @@ fun NativeBookDetailRoot() {
                     }
                 }
         ) {
+        // 第1层黑底：单独不动（只跟下拉关闭走），照音乐详情页，防淡入漏白
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer { translationY = dragA.value }
+                .background(Color(0xFF0C0C0E))
+        )
         Box(
             Modifier.fillMaxSize()
                 .graphicsLayer {

@@ -1058,6 +1058,15 @@ fun NativeDramaDetailRoot() {
                 }
             }
     ) {
+    // 第1层黑底：单独不动（只跟下拉关闭走），照音乐详情页，防淡入漏白
+    Box(
+        Modifier.fillMaxSize()
+            .offset { androidx.compose.ui.unit.IntOffset(0, dragA.value.toInt()) }
+            .graphicsLayer {
+                alpha = maxOf(0.28f, 1f - dragA.value / 2400f)
+            }
+            .background(Color(0xFF0C0C0E))
+    )
     Box(
         Modifier.fillMaxSize()
             .offset { androidx.compose.ui.unit.IntOffset(0, ((1f - enterT.value) * 0.10f * screenHpx + dragA.value).toInt()) }

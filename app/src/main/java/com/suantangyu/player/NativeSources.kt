@@ -128,7 +128,7 @@ object NativeSources {
                 val oths = ArrayList<JSONObject>()
                 for (s in arrToList(readSrcArr())) {
                     when {
-                        isNx(s) -> { s.put("enabled", true); bins.add(0 to s) }
+                        isNx(s) -> { s.put("enabled", false); bins.add(0 to s) }
                         isYnx(s) -> { s.put("enabled", false); bins.add(1 to s) }
                         else -> oths.add(s)
                     }

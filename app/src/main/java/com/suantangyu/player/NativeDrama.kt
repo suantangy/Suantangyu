@@ -1056,7 +1056,7 @@ fun NativeDramaDetailRoot() {
                         }
                         if (engaged) {
                             val d = maxOf(0f, dy)
-                            scope.launch { dragA.snapTo(d) }
+                            scope.launch { dragA.snapTo(d); ratioA.snapTo(maxOf(0.28f, 1f - d / screenHpx)) }
                         }
                     }
                     if (engaged) {
@@ -1072,6 +1072,7 @@ fun NativeDramaDetailRoot() {
                             }
                         } else {
                             scope.launch {
+                                launch { ratioA.animateTo(1f, androidx.compose.animation.core.tween(280, easing = CssEase)) }
                                 dragA.animateTo(
                                     0f,
                                     androidx.compose.animation.core.tween(350)

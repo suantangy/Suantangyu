@@ -837,8 +837,8 @@ fun NativeBookDetailRoot() {
             
             
             
-            launch { enterT.animateTo(1f, tween(420, easing = DetailEase)) }
-            launch { enterA.animateTo(1f, tween(320, easing = CssEase)) }
+            launch { withFrameNanos { }; enterT.animateTo(1f, tween(420, easing = DetailEase)) }
+            launch { withFrameNanos { }; enterA.animateTo(1f, tween(320, easing = CssEase)) }
             if (dragA.value != 0f) launch { dragA.animateTo(0f, tween(250, easing = DetailEase)) }
             if (ratioA.value != 1f) launch { ratioA.animateTo(1f, tween(200, easing = CssEase)) }
         } else if (shown) {
@@ -928,10 +928,7 @@ fun NativeBookDetailRoot() {
         )
         Box(
             Modifier.fillMaxSize()
-                .graphicsLayer {
-                    translationY = (1f - enterT.value) * 0.10f * viewHpx + dragA.value
-                    alpha = enterA.value
-                }
+                .graphicsLayer { translationY = dragA.value }
                 .background(Color(0xFF0C0C0E))
         ) {
         // 模糊墙：照音乐详情页（封面放大模糊＋压暗）
@@ -961,6 +958,14 @@ fun NativeBookDetailRoot() {
             }
         }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
+        }
+        Box(
+            Modifier.fillMaxSize()
+                .graphicsLayer {
+                    translationY = (1f - enterT.value) * 0.10f * viewHpx + dragA.value
+                    alpha = enterA.value
+                }
+        ) {
         Column(Modifier.fillMaxSize()) {
             LazyColumn(
                 Modifier.weight(1f),

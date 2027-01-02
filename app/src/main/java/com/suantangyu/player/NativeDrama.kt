@@ -995,10 +995,9 @@ fun NativeDramaDetailRoot() {
     val item = st.detail ?: return
     val ctx = LocalContext.current
     val accent = NativeDockStore.accent
-    if (!st.detailOpen) {
-        LaunchedEffect(Unit) { NativeDramaEngine.onDetailHidden() }
-        return
-    }
+    var shown by remember { mutableStateOf(false) }
+    var gestureClosing by remember { mutableStateOf(false) }
+    val ratioA = remember { androidx.compose.animation.core.Animatable(1f) }
     val rec = st.recentOf(item.id)
     // 下拉关闭照音乐/听书详情：列表在顶下拉接管，过 90dp 松手关
     val dragA = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -1007,15 +1006,38 @@ fun NativeDramaDetailRoot() {
     val screenHpx = with(androidx.compose.ui.platform.LocalDensity.current) {
         androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx()
     }
-    LaunchedEffect(Unit) {
-        launch { enterT.animateTo(1f, androidx.compose.animation.core.tween(420, easing = DetailEase)) }
-        launch { enterA.animateTo(1f, androidx.compose.animation.core.tween(320, easing = CssEase)) }
+    LaunchedEffect(st.detailOpen) {
+        if (st.detailOpen) {
+            gestureClosing = false
+            if (!shown) {
+                shown = true
+                enterT.snapTo(0f); enterA.snapTo(0f)
+                dragA.snapTo(0f); ratioA.snapTo(1f)
+            }
+            launch { androidx.compose.runtime.withFrameNanos { }; enterT.animateTo(1f, androidx.compose.animation.core.tween(420, easing = DetailEase)) }
+            launch { androidx.compose.runtime.withFrameNanos { }; enterA.animateTo(1f, androidx.compose.animation.core.tween(320, easing = CssEase)) }
+        } else if (shown) {
+            if (gestureClosing) {
+                shown = false; gestureClosing = false
+                NativeDramaEngine.onDetailHidden()
+            } else {
+                launch { dragA.animateTo(screenHpx, androidx.compose.animation.core.tween(360, easing = DetailEase)) }
+                launch { ratioA.animateTo(0f, androidx.compose.animation.core.tween(300, easing = CssEase)) }
+                kotlinx.coroutines.delay(375)
+                if (!st.detailOpen) {
+                    shown = false
+                    NativeDramaEngine.onDetailHidden()
+                }
+            }
+        }
     }
+    if (!shown) return
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val listState = rememberLazyListState()
     val density2 = androidx.compose.ui.platform.LocalDensity.current
     Box(
         Modifier.fillMaxSize()
+            .graphicsLayer { alpha = ratioA.value }
             .pointerInput(listState) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -1040,9 +1062,11 @@ fun NativeDramaDetailRoot() {
                     if (engaged) {
                         if (dragA.value > 90.dp.toPx()) {
                             scope.launch {
+                                gestureClosing = true
+                                launch { ratioA.animateTo(0f, androidx.compose.animation.core.tween(300, easing = CssEase)) }
                                 dragA.animateTo(
-                                    2400f,
-                                    androidx.compose.animation.core.tween(320)
+                                    screenHpx,
+                                    androidx.compose.animation.core.tween(360, easing = DetailEase)
                                 )
                                 NativeDramaEngine.closeDetail()
                             }
@@ -1069,10 +1093,7 @@ fun NativeDramaDetailRoot() {
     )
     Box(
         Modifier.fillMaxSize()
-            .offset { androidx.compose.ui.unit.IntOffset(0, ((1f - enterT.value) * 0.10f * screenHpx + dragA.value).toInt()) }
-            .graphicsLayer {
-                alpha = enterA.value * maxOf(0.28f, 1f - dragA.value / 2400f)
-            }
+            .offset { androidx.compose.ui.unit.IntOffset(0, dragA.value.toInt()) }
             .background(Color(0xFF0C0C0E))
     ) {
         val wallBmp = CoverBitmap(item.cover, full = true) ?: CoverBitmap(item.cover, tile = true)
@@ -1099,6 +1120,12 @@ fun NativeDramaDetailRoot() {
             }
         }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
+    }
+    Box(
+        Modifier.fillMaxSize()
+            .offset { androidx.compose.ui.unit.IntOffset(0, ((1f - enterT.value) * 0.10f * screenHpx + dragA.value).toInt()) }
+            .graphicsLayer { alpha = enterA.value }
+    ) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,

@@ -830,14 +830,15 @@ fun NativeBookDetailRoot() {
             gestureClosing = false
             if (!shown) {
                 shown = true
-                enterT.snapTo(1f); enterA.snapTo(0f)
+                enterT.snapTo(0f); enterA.snapTo(0f)
                 dragA.snapTo(0f); ratioA.snapTo(1f)
             }
             
             
             
             
-            launch { enterA.animateTo(1f, tween(300, easing = CssEase)) }
+            launch { enterT.animateTo(1f, tween(420, easing = DetailEase)) }
+            launch { enterA.animateTo(1f, tween(320, easing = CssEase)) }
             if (dragA.value != 0f) launch { dragA.animateTo(0f, tween(250, easing = DetailEase)) }
             if (ratioA.value != 1f) launch { ratioA.animateTo(1f, tween(200, easing = CssEase)) }
         } else if (shown) {

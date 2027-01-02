@@ -1003,8 +1003,13 @@ fun NativeDramaDetailRoot() {
     // 下拉关闭照音乐/听书详情：列表在顶下拉接管，过 90dp 松手关
     val dragA = remember { androidx.compose.animation.core.Animatable(0f) }
     val enterA = remember { androidx.compose.animation.core.Animatable(0f) }
+    val enterT = remember { androidx.compose.animation.core.Animatable(0f) }
+    val screenHpx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp.toPx()
+    }
     LaunchedEffect(Unit) {
-        enterA.animateTo(1f, androidx.compose.animation.core.tween(300))
+        launch { enterT.animateTo(1f, androidx.compose.animation.core.tween(420, easing = DetailEase)) }
+        launch { enterA.animateTo(1f, androidx.compose.animation.core.tween(320, easing = CssEase)) }
     }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -1055,7 +1060,7 @@ fun NativeDramaDetailRoot() {
     ) {
     Box(
         Modifier.fillMaxSize()
-            .offset { androidx.compose.ui.unit.IntOffset(0, dragA.value.toInt()) }
+            .offset { androidx.compose.ui.unit.IntOffset(0, ((1f - enterT.value) * 0.10f * screenHpx + dragA.value).toInt()) }
             .graphicsLayer {
                 alpha = enterA.value * maxOf(0.28f, 1f - dragA.value / 2400f)
             }

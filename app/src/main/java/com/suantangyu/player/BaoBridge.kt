@@ -105,10 +105,14 @@ class BaoBridge(private val activity: MainActivity) {
             try { Toast.makeText(activity, "正在下载更新…", Toast.LENGTH_SHORT).show() } catch (_: Exception) {}
         }
         Thread {
-            // 先试传入的地址（一般是 gh-proxy 直链），失败再试去掉 gh-proxy 前缀的直连地址
+            // 三条腿跟查更新一样：gh-proxy → 自有 wnfd 代理 → 直连兜底
             val candidates = mutableListOf(apk)
             val ghPrefix = "https://gh-proxy.com/"
-            if (apk.startsWith(ghPrefix)) candidates.add(apk.removePrefix(ghPrefix))
+            if (apk.startsWith(ghPrefix)) {
+                val direct = apk.removePrefix(ghPrefix)
+                candidates.add("https://wnfd.858600.xyz/" + direct)
+                candidates.add(direct)
+            }
             var downloaded: File? = null
             for (candidate in candidates) {
                 try {
@@ -134,7 +138,7 @@ class BaoBridge(private val activity: MainActivity) {
                                 val d = done
                                 activity.runOnUiThread {
                                     updBytes = d
-                                    updPct = if (total > 0) (d * 100 / total).toInt() else -1
+                                    updPct = if (total > 0) (d * 100 / total).toInt() else 0
                                 }
                             }
                         }

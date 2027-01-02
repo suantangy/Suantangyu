@@ -653,7 +653,8 @@ private fun UpdatePopup(
             Spacer(Modifier.height(18.dp))
             Row {
                 PopGhostBtn(
-                    "取消", pal, Modifier.weight(1f)
+                    "取消", pal, Modifier.weight(1f),
+                    enabled = BaoBridge.updPct < 0
                 ) { if (BaoBridge.updPct < 0) onAction("updCancel", "", "") }
                 Spacer(Modifier.width(10.dp))
                 PopPinkBtn(
@@ -674,7 +675,10 @@ private fun UpdatePopup(
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "${BaoBridge.updPct}%  ${"%.1f".format(BaoBridge.updBytes / 1048576.0)} / ${"%.1f".format(BaoBridge.updTotal / 1048576.0)} MB",
+                    if (BaoBridge.updTotal > 0)
+                        "${BaoBridge.updPct}%  ${"%.1f".format(BaoBridge.updBytes / 1048576.0)} / ${"%.1f".format(BaoBridge.updTotal / 1048576.0)} MB"
+                    else
+                        "已下载 ${"%.1f".format(BaoBridge.updBytes / 1048576.0)} MB",
                     textAlign = TextAlign.Center,
                     style = searchTextStyle(13f, 18f, pal.label2)
                 )
